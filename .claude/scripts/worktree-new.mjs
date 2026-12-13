@@ -39,7 +39,7 @@ import { existsSync, lstatSync, realpathSync, readFileSync, writeFileSync, mkdir
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readConfiguredShipBaseBranch, resolveShipBaseBranchStrict } from '../../.cli/lib/ship-base-branch.mjs';
-import { INHERITED_REPOSITORY_POINTERS, withoutInheritedRepository } from '../../.cli/lib/utils.mjs';
+import { INHERITED_REPOSITORY_POINTERS, withoutInheritedRepository, isDirectInvocation } from '../../.cli/lib/utils.mjs';
 import { syncToolchain } from './lib/toolchain.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -769,11 +769,7 @@ export function isSamePath(p1, p2, realpathFn = realpathSync) {
   }
 }
 
-function isMain() {
-  return isSamePath(process.argv[1], __filename);
-}
-
-if (isMain()) {
+if (isDirectInvocation(import.meta.url)) {
   // Every git this CLI runs names its repository by `-C` / cwd; an inherited pointer overrides both.
   for (const pointer of INHERITED_REPOSITORY_POINTERS) delete process.env[pointer];
   let args;

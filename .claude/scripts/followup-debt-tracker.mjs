@@ -32,7 +32,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { resolveSystemFile } from '../../.cli/lib/layout-resolver.mjs';
-import { execTimeoutFloorMs } from '../../.cli/lib/utils.mjs';
+import { execTimeoutFloorMs, isDirectInvocation } from '../../.cli/lib/utils.mjs';
 import { withFileLockSync, writeJsonAtomicSync } from './lib/atomic-fs.mjs';
 
 const DEFAULT_MAX_AGE_DAYS = 30;
@@ -1157,7 +1157,7 @@ function main() {
   }
 }
 
-const isMain = import.meta.url === `file://${process.argv[1]}`;
+const isMain = isDirectInvocation(import.meta.url);
 if (isMain) {
   process.exitCode = main();
 }

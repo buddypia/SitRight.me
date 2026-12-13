@@ -36,7 +36,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {
   inferBranchFromWorktreePath,
   resolveWorktreePlanPath,
@@ -53,6 +53,7 @@ import { buildPlainLanguageLexicon, loadGlossaryRegistry } from './lib/plain-lan
 import { renderDeckHtml } from './lib/ship-deck-render.mjs';
 import { shipNarrativeTemplate } from './lib/narrative-quality.mjs';
 import { buildReach, describeReach, loadReachMap } from './lib/change-reach.mjs';
+import { isDirectInvocation } from './lib/direct-invocation.mjs';
 
 /** Printed once when a repository has no project reach map — the banner is then a guess. */
 const REACH_MAP_HINT =
@@ -133,7 +134,11 @@ export function collectGitData({ worktreePath, baseRef, execFn }) {
 }
 
 function defaultExec(gitArgs) {
-  return execFileSync('git', gitArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  return execFileSync('git', gitArgs, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 32 * 1024 * 1024,
+  });
 }
 
 function resolveBaseRef(worktreePath, explicitBase) {
@@ -333,6 +338,6 @@ function main() {
   );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url)) {
   main();
 }

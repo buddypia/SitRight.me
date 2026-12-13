@@ -12,7 +12,10 @@
  *   - Direct commit on main   → Blocked (commits permitted only inside worktrees)
  *   - Opt-in `enforce_worktree_all_branches: true` (worktree-policy.json) → the same block on every
  *     branch of the non-worktree checkout (git-flow develop / release/*)
- *   - git commit --amend     → Always blocked (push conflicts + multi-terminal history rewrite risks)
+ *   - git commit --amend     → Blocked unless it rewrites only this branch's own unshared work
+ *     (amendRewritesOwnWork): inside a worktree, HEAD on no remote-tracking ref and no other local branch,
+ *     and HEAD not a tests-only (red) commit. A shared commit stays blocked — rewriting it needs a force-push
+ *     and diverges history another terminal already has; a red commit carries the regression-test lock.
  *   - Branch creation        → Always blocked (enforces using worktree add)
  *   - Worktree commit        → Permitted
  *   - git commit --dry-run   → Permitted (for verification)
@@ -21,11 +24,11 @@
  *     The edit-time guard can be bypassed with shell edits — the commit cannot.
  *
  * Exceptions:
- *   - Permitted commit + branch creation when .tmp/create-pr-active file exists (amend remains always blocked)
+ *   - Permitted commit + branch creation when .tmp/create-pr-active file exists (the lease does not widen the amend rule)
  *
  * Block targets:
  *   - git commit (on main branch)
- *   - git commit --amend (across all branches)
+ *   - git commit --amend of a shared or tests-only (red) commit, and any amend outside a worktree
  *   - git checkout -b/-B (new branch creation)
  *   - git switch -c / -C / --create / --force-create (new branch creation)
  *   - git branch <name> (new branch creation)
@@ -33,6 +36,7 @@
  * Permitted exceptions:
  *   - git commit --dry-run (verification only, not actual commit)
  *   - git commit (on worktree branches)
+ *   - git commit --amend inside a worktree while HEAD is local-only (on no other ref) and not a red commit
  *   - cd <worktree> && git commit / git -C <worktree> commit (effective target is under .worktrees/)
  *   - git checkout <existing-branch> (branch switching, not creation)
  *   - git switch <existing-branch> (branch switching, not creation)
@@ -41,6 +45,7 @@
  * Design (testability):
  *   - isGitCommit / isGitAmend / isGitBranchCreate: Pure functions inspecting command strings only
  *   - isWorktreeCommit: commit target (string) → realpath + git linked-worktree check (gitFn injectable)
+ *   - headIsLocalOnly / amendRewritesOwnWork: commit target (dir) → refs containing HEAD, HEAD's files (gitFn injectable)
  *   - decide({ command, branch, isCreatePrActive, isWorktree }): Pure function, policy decision SSOT
  *   - run(data): Performs I/O (branch detection, state file check), then invokes decide()
  */
@@ -72,7 +77,7 @@ import {
 // existence left this guard disabled for three days after a killed /create-pr leaked the file
 // (empirical reproduction 2026-08-23). Resolution SSOT: .cli/lib/create-pr-lease.mjs.
 import { isCreatePrLeaseActive } from '../lib/create-pr-lease.mjs';
-import { evaluateCommitTestLock, formatCommitLockDenial } from '../lib/test-lock.mjs';
+import { evaluateCommitTestLock, formatCommitLockDenial, isRedCommit } from '../lib/test-lock.mjs';
 // The string checks below cannot read eval / alias / merge / cherry-pick landings; the git-level
 // reference-transaction guard can, but git hooks do not travel with a clone — this guard re-installs it.
 import { ensureTrunkRefGuardInstalled } from '../lib/trunk-ref-guard.mjs';
@@ -85,7 +90,8 @@ const PROJECT_DIR = resolveProjectDir();
 // Anchors (matching only at command start / chain operator / immediate newline) via hook-anchors.mjs SSOT.
 // Simple word boundaries `\b` previously triggered false positives on "git commit" strings inside diagnostic code/heredocs/grep/echo.
 const GIT_COMMIT_PATTERN = anchoredPattern('git\\s+commit\\b', 'i');
-const GIT_AMEND_PATTERN = anchoredPattern('git\\s+commit\\b.*\\B--amend\\b', 'i');
+// git takes any unique prefix of a long option: `--am`, `--ame`, `--amen` are all --amend (no other commit option starts with --am).
+const GIT_AMEND_PATTERN = anchoredPattern('git\\s+commit\\b.*\\B--am(?:e(?:nd?)?)?\\b', 'i');
 const GIT_CHECKOUT_NEWBRANCH_PATTERN = anchoredPattern('git\\s+checkout\\s+(-b|-B|--orphan)\\b');
 const GIT_SWITCH_CREATE_PATTERN = anchoredPattern(
   'git\\s+switch\\s+.*(-c|--create|-C|--force-create)\\b',
@@ -185,11 +191,8 @@ export function isGitCommit(command) {
 }
 
 /**
- * Detects git commit --amend.
- *
- * amend introduces risks in multi-terminal environments:
- *   - Amending already pushed commits forces force-pushes (violates R-CM-008 Rule 3)
- *   - Causes conflicts when another worktree attempts to push to the same branch
+ * Detects git commit --amend, including the abbreviations git accepts. Whether it is denied is `decide()`'s
+ * call (see amendRewritesOwnWork).
  *
  * @param {string} command
  * @returns {boolean}
@@ -197,7 +200,7 @@ export function isGitCommit(command) {
 export function isGitAmend(command) {
   if (!command || typeof command !== 'string') return false;
   // Matches git commit ... --amend format only (ignores incidental --amend in other commands).
-  // Normalisation: an "--amend" inside the commit message must not trigger the always-deny (false deny).
+  // Normalisation: an "--amend" inside the commit message must not trigger the amend gate (false deny).
   return inspectableViews(command).some((v) => GIT_AMEND_PATTERN.test(v));
 }
 
@@ -246,7 +249,7 @@ function createsBranch(normalized) {
  *
  * Decision Priority:
  *   0. Foreign repository  → passthrough (including amend — external repos are outside jurisdiction)
- *   1. amend              → always deny (cannot be bypassed even with create-pr active)
+ *   1. amend              → deny unless `isWorktree && amendRewritesOwnWork` (create-pr active does not widen it)
  *   2. create-pr          → passthrough (permits commit + branch creation)
  *   3. branch create      → always deny
  *   4. unresolved branch + commit → deny (fail-closed; see below)
@@ -257,9 +260,18 @@ function createsBranch(normalized) {
  *      worktree is denied on develop / release/* too, while root hotfix/x can still commit what it may edit.
  *   6. otherwise          → passthrough
  *
- * Rationale for placing jurisdiction check before amend: The rationale for banning amend is concurrent
- * pushes to this repository. External repositories do not share this premise, so "always deny" applies
+ * Rationale for placing jurisdiction check before amend: The rationale for gating amend is concurrent
+ * pushes to this repository. External repositories do not share this premise, so the amend gate applies
  * within *this repository*.
+ *
+ * **Why amend is no longer denied everywhere (2026-12-09)**: the deny message itself recommended
+ * `git reset --soft HEAD~1 && git commit`, the same rewrite in two commands with no check at all, so on
+ * an unpushed worktree commit the block bought a wasted round trip and no safety (10 real denies in two
+ * days in one transplant target). The two failures the block exists for — a rewritten commit that needs
+ * a force-push, and one another branch already contains — are exactly "HEAD is reachable from another
+ * ref", which git can answer. A tests-only (red) commit stays closed as well: test-lock.mjs derives the
+ * regression-test lock from that commit, so folding a fix into it (or re-blessing its test) would move the
+ * lock. An absent `amendRewritesOwnWork` reads as false: an unresolved signal is not permission.
  *
  * **Unresolved branch fails closed (observed defect, 2026-08-24)**: `branch` was coerced with `|| ''`
  * at the call site, so a branch git could not report — `safeGit` returns null on the 2s timeout or on
@@ -274,8 +286,10 @@ function createsBranch(normalized) {
  * (Perspective 2) resolves no branch at all and denies every direct commit.
  *
  * @param {{ command: string, branch: string, isCreatePrActive: boolean, isWorktree?: boolean,
- *           trunkBranches?: string[], policy?: object|null, isForeignRepo?: boolean }} ctx
+ *           amendRewritesOwnWork?: boolean, trunkBranches?: string[], policy?: object|null,
+ *           isForeignRepo?: boolean }} ctx
  *   `policy` is the loaded worktree-policy.json; `trunkBranches` (when given) overrides its protected_branches.
+ *   `amendRewritesOwnWork`: every commit target's HEAD is on its checked-out branch only and is not a red commit.
  * @returns {{ action: 'deny' | 'passthrough',
  *             kind?: 'amend' | 'branch_create' | 'main_commit' | 'unresolved_branch' }}
  */
@@ -284,6 +298,7 @@ export function decide({
   branch,
   isCreatePrActive,
   isWorktree,
+  amendRewritesOwnWork,
   trunkBranches,
   policy = null,
   isForeignRepo,
@@ -291,7 +306,7 @@ export function decide({
   if (isForeignRepo) {
     return { action: 'passthrough' };
   }
-  if (isGitAmend(command)) {
+  if (amendIsDenied(command, isWorktree, amendRewritesOwnWork)) {
     return { action: 'deny', kind: 'amend' };
   }
   if (isCreatePrActive || isWorktree) {
@@ -309,6 +324,19 @@ export function decide({
     return { action: 'deny', kind: 'main_commit' };
   }
   return { action: 'passthrough' };
+}
+
+/**
+ * The amend gate of `decide()`: an amend is denied unless it lands in a worktree and rewrites only that
+ * branch's own work. An absent signal is not a confirmed one.
+ *
+ * @param {string} command
+ * @param {boolean} [isWorktree]
+ * @param {boolean} [rewritesOwnWork]
+ * @returns {boolean}
+ */
+function amendIsDenied(command, isWorktree, rewritesOwnWork) {
+  return isGitAmend(command) && !(isWorktree && rewritesOwnWork);
 }
 
 /**
@@ -333,6 +361,43 @@ export function isLinkedWorktreeDir(dir, gitFn = safeGit) {
   const out = gitFn('rev-parse --path-format=absolute --git-dir --git-common-dir', real);
   const [gitDir, commonDir] = (out || '').split('\n').map((l) => l.trim());
   return Boolean(gitDir && commonDir && gitDir !== commonDir);
+}
+
+/**
+ * Whether the commit an amend in `dir` would rewrite exists nowhere else: HEAD sits on the checked-out
+ * branch and on no other local branch and no remote-tracking ref. Such a commit can be rewritten without
+ * a force-push and without diverging from history another terminal holds. Everything git cannot confirm
+ * reads as shared — a timeout or failure (null), a detached HEAD, a branch with no commit yet.
+ *
+ * Two limits, stated rather than papered over. It reads the HEAD the command starts from, so a chain that
+ * publishes or moves HEAD before the amend (`git push && git commit --amend`) is judged on the earlier
+ * HEAD. And "shared" means a ref this clone can see: a push that updates no remote-tracking ref (a narrow
+ * fetch refspec) is invisible. Both are the reach `git reset --soft HEAD~1 && git commit` always had —
+ * this gate stops the habitual amend of a shared commit, not a deliberate rewrite.
+ *
+ * @param {string|null} dir
+ * @param {(args: string, cwd: string) => string|null} [gitFn]
+ * @returns {boolean}
+ */
+export function headIsLocalOnly(dir, gitFn = safeGit) {
+  if (!dir) return false;
+  // `[*]` marks the branch checked out in this worktree; the brackets keep the marker through trim().
+  const out = gitFn("for-each-ref --contains HEAD --format='[%(HEAD)]%(refname)' refs/heads refs/remotes", dir);
+  if (!out) return false;
+  const refs = out.split('\n').map((line) => line.trim()).filter(Boolean);
+  return refs.length === 1 && refs[0].startsWith('[*]refs/heads/');
+}
+
+/**
+ * Whether an amend in `dir` rewrites only this branch's own unshared work: HEAD is local-only and is not a
+ * tests-only (red) commit. The lock library reads "git could not say" as not red; here that reads as red.
+ *
+ * @param {string|null} dir
+ * @param {(args: string, cwd: string) => string|null} [gitFn]
+ * @returns {boolean}
+ */
+export function amendRewritesOwnWork(dir, gitFn = safeGit) {
+  return headIsLocalOnly(dir, gitFn) && !isRedCommit((args) => gitFn(args, dir), 'HEAD', { unknown: true });
 }
 
 /**
@@ -392,12 +457,13 @@ function buildDenyMessage(kind, branch = 'main') {
   if (kind === 'amend') {
     return (
       `[Commit Guard] git commit --amend has been blocked.\n\n` +
-      `amend creates the following risks in multi-terminal environments:\n` +
-      `  - Amending already pushed commits forces force-pushes (violates R-CM-008 Rule 3)\n` +
-      `  - Causes conflicts when another worktree attempts to push to the same branch\n\n` +
-      `Alternatives:\n` +
-      `  - If only modifying message: git reset --soft HEAD~1 && git commit -m "<new msg>"\n` +
-      `  - If adding new changes: Correct with a new commit (R-CM-008 Rule 1: new commits recommended)\n`
+      `amend passes only inside a worktree, on a commit that exists nowhere else (HEAD on no\n` +
+      `remote-tracking ref and no other local branch) and is not a tests-only commit. This one fails\n` +
+      `that, or git could not confirm it (outside a worktree, detached HEAD, git failure):\n` +
+      `  - rewriting a pushed commit needs a force-push (R-CM-008 Rule 3)\n` +
+      `  - rewriting a commit another branch contains diverges from that branch\n` +
+      `  - rewriting a tests-only (red) commit moves the regression-test lock it carries\n\n` +
+      `Correct it with a new commit on top instead.\n`
     );
   }
   if (kind === 'branch_create') {
@@ -453,7 +519,7 @@ function buildDenyMessage(kind, branch = 'main') {
  * @param {string} command
  * @param {string} projectDir From the original payload — never moved by the command's cwd
  * @returns {{ command: string, branch: string, isCreatePrActive: boolean, isWorktree: boolean,
- *            trunkBranches: string[], policy: object|null, isForeignRepo: boolean }}
+ *            amendRewritesOwnWork: boolean, trunkBranches: string[], policy: object|null, isForeignRepo: boolean }}
  */
 function resolveDecisionContext(data, command, projectDir) {
   const baseDir = (typeof data?.cwd === 'string' && data.cwd) || projectDir;
@@ -467,6 +533,9 @@ function resolveDecisionContext(data, command, projectDir) {
       targets.bases.every((dir) => isForeignRepoTarget(dir, projectDir))
     : isForeignRepoTarget(baseDir, projectDir);
   const policy = loadWorktreePolicy(projectDir);
+  // Worktree evaluation: the commit's actual target only (`git -C` / `cd … &&` / else the start cwd),
+  // resolved to a real path and confirmed as a linked worktree by git (isWorktreeCommit).
+  const isWorktree = isWorktreeCommit(command, data?.cwd, baseDir);
 
   return {
     command,
@@ -474,9 +543,10 @@ function resolveDecisionContext(data, command, projectDir) {
     // No `|| ''` coercion: falsy stays falsy so `decide()` can tell "unresolved" from "not trunk".
     branch: safeGit('branch --show-current', projectDir),
     isCreatePrActive: isCreatePrLeaseActive(PROJECT_DIR, { sessionId: data?.session_id }),
-    // Worktree evaluation: the commit's actual target only (`git -C` / `cd … &&` / else the start cwd),
-    // resolved to a real path and confirmed as a linked worktree by git (isWorktreeCommit).
-    isWorktree: isWorktreeCommit(command, data?.cwd, baseDir),
+    isWorktree,
+    // Asked only for an amend inside a worktree, so an ordinary commit pays no extra git call.
+    amendRewritesOwnWork:
+      isWorktree && isGitAmend(command) && everyCommitTarget(command, data?.cwd || null, (dir) => amendRewritesOwnWork(dir)),
     // Resolves trunk list from target project policy (fallback to main+master).
     trunkBranches: resolveTrunkBranches(policy),
     policy,
@@ -510,7 +580,7 @@ async function judge(rawData) {
     }
 
     // Fast path: Pass immediately if unrelated command (avoid branch detection cost).
-    // isGitAmend sits here too: amend is "always blocked", so a false negative in isGitCommit alone
+    // isGitAmend sits here too: amend has its own gate, so a false negative in isGitCommit alone
     // must not be able to skip decide() (review round 5, 2026-09-28).
     if (!isGitCommit(command) && !isGitAmend(command) && !isGitBranchCreate(command)) {
       return HookOutput.passthrough();

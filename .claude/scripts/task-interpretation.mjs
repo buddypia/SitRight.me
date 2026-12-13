@@ -37,7 +37,7 @@ import {
   resolveAcceptanceContract,
 } from './lib/task-passport.mjs';
 import { evaluateAcceptance, formatAcceptanceReport } from './lib/task-acceptance.mjs';
-import { resolveProjectDir } from '../../.cli/lib/utils.mjs';
+import { resolveProjectDir, isDirectInvocation } from '../../.cli/lib/utils.mjs';
 import { resolveWorktreeRoot } from '../../.cli/lib/worktree-path.mjs';
 import { inferBranchFromWorktreePath } from '../../.cli/lib/worktree-plan-path.mjs';
 
@@ -285,6 +285,6 @@ export function main(argv = process.argv.slice(2), projectDir = resolveProjectDi
   return 2;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isDirectInvocation(import.meta.url)) {
   process.exitCode = main();
 }

@@ -34,7 +34,6 @@
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import {
   inferBranchFromWorktreePath,
   preShipMarkerPath,
@@ -63,6 +62,8 @@ import { evaluateSteps, resolveReviewDiffId } from './lib/pre-ship-steps.mjs';
 import { resolveShipBaseBranch } from '../../.cli/lib/ship-base-branch.mjs';
 import { readCurrentTaskPassport, resolveAcceptanceContract } from './lib/task-passport.mjs';
 import { evaluateAcceptance, formatAcceptanceReport } from './lib/task-acceptance.mjs';
+import { checkRedOnBase } from './lib/red-on-base.mjs';
+import { isDirectInvocation } from './lib/direct-invocation.mjs';
 
 /**
  * Resolves main project root as parent of git common-dir.
@@ -195,7 +196,17 @@ export function buildMarkerPayload(mainRoot, branch, quality, acceptance = null,
     // What the gate itself re-ran for `verified` — the label's evidence, not the author's record of it.
     verification:
       verification && !verification.skipped
-        ? { empirical: verification.empirical, formal: verification.formal, rerun_ok: verification.ok }
+        ? {
+            empirical: verification.empirical,
+            formal: verification.formal,
+            rerun_ok: verification.ok,
+            // verified | skipped:<why it could not run> — recorded, never silent.
+            red_on_base: verification.redOnBase
+              ? verification.redOnBase.reason
+                ? `${verification.redOnBase.status}:${verification.redOnBase.reason}`
+                : verification.redOnBase.status
+              : null,
+          }
         : null,
   };
 }
@@ -403,14 +414,12 @@ export function checkVerificationRerun(mainRoot, branch, force, quality, deps = 
   }
   const criteria = [...empirical, ...formal].map((g) => ({ kind: 'command', target: g.command }));
   const report = evaluateAcceptance(criteria, { root: wtPath, exec: deps.exec });
-  return {
-    ok: report.ok,
-    ...(report.ok ? {} : { reason: 'rerun_failed' }),
-    report,
-    unrelated,
-    empirical: empirical.length,
-    formal: formal.length,
-  };
+  const counts = { unrelated, empirical: empirical.length, formal: formal.length };
+  if (!report.ok) return { ok: false, reason: 'rerun_failed', report, ...counts };
+  // A test that also passes at the merge base says nothing about the change (ADR Known limits).
+  const redOnBase = checkRedOnBase(wtPath, empirical, deps.redOnBase ?? {});
+  if (redOnBase.status === 'failed') return { ok: false, reason: 'green_on_base', report, redOnBase, ...counts };
+  return { ok: true, report, redOnBase, ...counts };
 }
 
 export function checkQualityGateVerdict(
@@ -670,6 +679,12 @@ const VERIFICATION_FAILURE_DETAIL = {
   force_cannot_verify: () =>
     '  --force skips the re-run, so it cannot claim verified.\n' +
     '  Bypass with --force --quality self_review_pass (reason in Panel Decisions section).\n',
+  green_on_base: (v) =>
+    v.redOnBase.greenOnBase
+      .map((t) => `  Passes at the merge base without the change: ${t.command} (new tests: ${t.files.join(', ')})\n`)
+      .join('') +
+    '  A new test that is also green on base is not evidence about this change — make it assert the new behavior.\n' +
+    '  Explicit user bypass: --force with --quality self_review_pass (reason in Panel Decisions).\n',
   rerun_failed: (v) =>
     `${formatAcceptanceReport(v.report)}\n` +
     '  Fix the change (or the PROOF command if it was recorded wrong), re-record PROOF, retry.\n' +
@@ -679,7 +694,7 @@ const VERIFICATION_FAILURE_DETAIL = {
 function reportVerification(verification) {
   if (verification.ok) return true;
   process.stderr.write(
-    '[mark-pre-ship-confirmed] Marker creation rejected — verification obligations did not re-run green at HEAD.\n' +
+    '[mark-pre-ship-confirmed] Marker creation rejected — verification obligations did not hold (re-run at HEAD, new tests red on base).\n' +
       VERIFICATION_FAILURE_DETAIL[verification.reason](verification),
   );
   return false;
@@ -810,18 +825,6 @@ function main(argv) {
   process.stdout.write(`${path}\n`);
 }
 
-/**
- * Checks whether this module was executed directly via CLI.
- *
- * @param {string} moduleUrl — import.meta.url
- * @param {string|undefined} argv1 — process.argv[1]
- * @returns {boolean}
- */
-export function isMainModule(moduleUrl, argv1) {
-  if (!argv1) return false;
-  return moduleUrl === pathToFileURL(argv1).href;
-}
-
-if (isMainModule(import.meta.url, process.argv[1])) {
+if (isDirectInvocation(import.meta.url)) {
   main(process.argv);
 }

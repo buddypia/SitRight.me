@@ -25,6 +25,8 @@
  * Trunk branch evaluation via `.cli/lib/trunk-branch.mjs` SSOT.
  */
 
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import {
   readStdin,
   output,
@@ -35,6 +37,29 @@ import {
 import { HookOutput } from '../lib/hook-output.mjs';
 import { loadWorktreePolicy, requiresWorktree } from '../lib/trunk-branch.mjs';
 import { resolveWorktreeRoot } from '../lib/worktree-path.mjs';
+
+function isSessionInWorktreeViaGit(dir, gitFn) {
+  const out = gitFn('rev-parse --path-format=absolute --git-dir --git-common-dir', dir, { timeout: 2000 });
+  const [gitDir, commonDir] = String(out || '').trim().split('\n');
+  return Boolean(gitDir && commonDir) && gitDir.trim() !== commonDir.trim();
+}
+
+function readLinkedWorktreeFast(wtRoot) {
+  const dotGit = join(wtRoot, '.git');
+  try {
+    if (!statSync(dotGit).isFile()) return null;
+    const match = readFileSync(dotGit, 'utf-8').match(/^gitdir:\s*(.+)$/m);
+    if (!match) return null;
+    const gitDir = resolve(wtRoot, match[1].trim());
+    const commondirFile = join(gitDir, 'commondir');
+    if (!existsSync(join(gitDir, 'HEAD')) || !existsSync(commondirFile)) return null;
+    const commonRel = readFileSync(commondirFile, 'utf-8').trim();
+    if (!commonRel) return null;
+    return resolve(gitDir, commonRel) !== resolve(gitDir);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Is the session in a worktree the guards also treat as one? Both must hold:
@@ -48,25 +73,44 @@ import { resolveWorktreeRoot } from '../lib/worktree-path.mjs';
  * @returns {boolean}
  */
 export function isSessionInWorktree(dir, gitFn = safeGit) {
-  if (!resolveWorktreeRoot(dir)) return false;
-  const out = gitFn('rev-parse --path-format=absolute --git-dir --git-common-dir', dir, { timeout: 2000 });
-  const [gitDir, commonDir] = String(out || '').trim().split('\n');
-  return Boolean(gitDir && commonDir) && gitDir.trim() !== commonDir.trim();
+  const wtRoot = resolveWorktreeRoot(dir);
+  if (!wtRoot) return false;
+  if (gitFn === safeGit) {
+    const fast = readLinkedWorktreeFast(wtRoot);
+    if (fast !== null) return fast;
+  }
+  return isSessionInWorktreeViaGit(dir, gitFn);
+}
+
+function readCurrentBranchFast(projectDir) {
+  const dotGit = join(projectDir, '.git');
+  try {
+    if (!statSync(dotGit).isDirectory()) return null;
+    const headFile = join(dotGit, 'HEAD');
+    if (!existsSync(headFile) || existsSync(join(dotGit, 'reftable'))) return null;
+    const head = readFileSync(headFile, 'utf-8').trim();
+    const match = head.match(/^ref:\s+refs\/heads\/(.+)$/);
+    if (!match) return null;
+    const branch = match[1].trim();
+    return branch && branch !== '.invalid' ? branch : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function run(data) {
   try {
-    const projectDir = resolveProjectDir(data);
-    const branch = safeGit('branch --show-current', projectDir, { timeout: 2000 });
-
-    if (!branch) return HookOutput.passthrough();
-    if (!requiresWorktree(branch, loadWorktreePolicy(projectDir))) return HookOutput.passthrough();
-
-    // Bypass check
+    // Bypass checks first (0 git calls when bypassed or inside a linked worktree)
     if (process.env.ALLOW_MAIN_SESSION === '1' || process.env.ALLOW_MAIN_SESSION === 'true') {
       return HookOutput.passthrough();
     }
     if (isSessionInWorktree(data?.cwd || process.cwd())) return HookOutput.passthrough();
+
+    const projectDir = resolveProjectDir(data);
+    const branch = readCurrentBranchFast(projectDir) || safeGit('branch --show-current', projectDir, { timeout: 2000 });
+
+    if (!branch) return HookOutput.passthrough();
+    if (!requiresWorktree(branch, loadWorktreePolicy(projectDir))) return HookOutput.passthrough();
 
     const warningMessage =
       `[Trunk Warning] AI session is running on the ${branch} branch.\n\n` +

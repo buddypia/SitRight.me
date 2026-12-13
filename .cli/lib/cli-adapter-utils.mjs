@@ -100,24 +100,33 @@ const STDIN_DEADLINE_MS = 1500;
  */
 export async function readStdinJson() {
   return new Promise((resolve) => {
-    let buf = '';
-    const timer = setTimeout(() => resolve({}), STDIN_DEADLINE_MS);
-    process.stdin.setEncoding('utf-8');
-    process.stdin.on('data', (chunk) => {
-      buf += chunk;
-    });
-    process.stdin.on('end', () => {
+    const chunks = [];
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
+      process.stdin.off?.('data', onData);
+      process.stdin.off?.('end', onEnd);
+      process.stdin.off?.('error', onError);
+      resolve(value);
+    };
+    const onData = (chunk) => {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf-8') : chunk);
+    };
+    const onEnd = () => {
       try {
-        resolve(JSON.parse(buf || '{}'));
+        const raw = Buffer.concat(chunks).toString('utf-8');
+        finish(JSON.parse(raw || '{}'));
       } catch {
-        resolve({});
+        finish({});
       }
-    });
-    process.stdin.on('error', () => {
-      clearTimeout(timer);
-      resolve({});
-    });
+    };
+    const onError = () => finish({});
+    const timer = setTimeout(() => finish({}), STDIN_DEADLINE_MS);
+    process.stdin.on('data', onData);
+    process.stdin.on('end', onEnd);
+    process.stdin.on('error', onError);
   });
 }
 
@@ -171,14 +180,62 @@ export const CLAUDE_TO_CLI_MATCHERS = Object.freeze({
   Bash: {
     codex: ['Bash', 'shell', 'run_shell', 'run_shell_command', 'exec_command'],
     antigravity: ['run_command'],
+    grok: ['Bash'],
+    opencode: ['shell'],
   },
-  Write: { codex: ['Write', 'apply_patch'], antigravity: ['write_to_file'] },
-  Edit: { codex: ['Edit', 'apply_patch'], antigravity: ['replace_file_content'] },
+  Write: {
+    codex: ['Write', 'apply_patch'],
+    antigravity: ['write_to_file'],
+    grok: ['Write'],
+    opencode: ['write', 'patch'],
+  },
+  Edit: {
+    codex: ['Edit', 'apply_patch'],
+    antigravity: ['replace_file_content'],
+    grok: ['Edit'],
+    opencode: ['edit', 'patch'],
+  },
   MultiEdit: {
     codex: ['MultiEdit', 'apply_patch'],
     antigravity: ['multi_replace_file_content'],
+    grok: ['MultiEdit'],
+    opencode: ['edit', 'patch'],
   },
-  Read: { codex: ['Read'], antigravity: ['view_file'] },
+  Read: { codex: ['Read'], antigravity: ['view_file'], grok: ['Read'], opencode: ['read'] },
+});
+
+/**
+ * OpenCode v2 tool name → Claude tool name (measured 2026-12-11 against opencode 2.5.1).
+ *
+ * OpenCode's built-in tool names are `shell`, `write`, `edit`, `patch`, and `read` (dumped from
+ * `ctx.tool.list()` and verified in live `tool.hook("execute.before")` runs). `patch` carries a
+ * unified `*** Begin Patch` payload in `input.patchText` and is expanded separately by
+ * `expandOpenCodePatch` (mirroring Codex `apply_patch`). `bash` is retained as a defensive alias.
+ */
+const OPENCODE_TOOL_MAP = Object.freeze({
+  shell: 'Bash',
+  bash: 'Bash',
+  write: 'Write',
+  edit: 'Edit',
+  read: 'Read',
+});
+
+/**
+ * Grok tool name → Claude tool name (payload side; matchers above stay Claude names).
+ *
+ * Measured 2026-12-11 against Grok Build 2.0.15 headless runs (`grok -p`) with a probe hook in a
+ * `.grok/hooks/*.json` registration: Grok matches registrations written with Claude tool names
+ * (`Bash` fired for its shell tool, `Edit|Write|MultiEdit` for its file tools), but the payload it
+ * sends carries its own tool names — `run_terminal_command` {command}, `write` {file_path, content},
+ * `search_replace` {file_path, old_string, new_string}. Main guards branch on `tool_name === 'Bash'` /
+ * Edit|Write, so without this map every guard passed Grok calls through. Grok also loads the project's
+ * `.claude/settings.json` hooks (Claude compatibility) and sends them the same unmapped names, which is
+ * why those entries do nothing under Grok and the dispatcher registration exists. Unlisted names pass through.
+ */
+const GROK_TOOL_MAP = Object.freeze({
+  run_terminal_command: 'Bash',
+  write: 'Write',
+  search_replace: 'Edit',
 });
 
 /**
@@ -239,11 +296,15 @@ export function mapCodexToolName(name) {
  * Raw tool name → Claude canonical tool name (single entry point for per-CLI normalization).
  *   - antigravity: mapAntigravityToolName (empty value → Bash default + includes legacy aliases)
  *   - codex:       mapCodexToolName (reverse derived from matcher SSOT, empty value passthrough)
+ *   - grok:        GROK_TOOL_MAP (measured payload names, empty value passthrough)
+ *   - opencode:    OPENCODE_TOOL_MAP (measured OpenCode v2.5.1 tool names, empty value passthrough)
  *   - other (claude, etc.): passthrough
  */
 export function normalizeCliToolName(name, cli) {
   if (cli === 'antigravity') return mapAntigravityToolName(name);
   if (cli === 'codex') return mapCodexToolName(name);
+  if (cli === 'grok') return (name && Object.hasOwn(GROK_TOOL_MAP, name) ? GROK_TOOL_MAP[name] : name);
+  if (cli === 'opencode') return (name && Object.hasOwn(OPENCODE_TOOL_MAP, name) ? OPENCODE_TOOL_MAP[name] : name);
   return name;
 }
 
@@ -265,6 +326,17 @@ function pickClaudeShape(data) {
   };
 }
 
+const NON_TOOL_EVENT_KEYS = Object.freeze([
+  'prompt',
+  'user_prompt',
+  'message',
+  'parts',
+  'source',
+  'turn_id',
+  'agent_id',
+  'agent_type',
+]);
+
 /**
  * Non-tool event fields that prompt/session hooks need after CLI normalization.
  * Tool guards ignore these keys, but UserPromptSubmit hooks lose their only
@@ -275,7 +347,7 @@ function pickNonToolEventShape(data) {
   // agent_id/agent_type: SubagentStart/SubagentStop guards (subagent-limit-guard/subagent-cleanup)
   // track and remove active agents by id. Missing agent_id prevents cleanup from locating filter targets,
   // accumulating ghost entries until TTL (orphans) — preserves agent_id from Codex SubagentStart/Stop payloads.
-  for (const key of ['prompt', 'user_prompt', 'message', 'parts', 'source', 'turn_id', 'agent_id', 'agent_type']) {
+  for (const key of NON_TOOL_EVENT_KEYS) {
     if (data?.[key] !== undefined) out[key] = data[key];
   }
   return out;
@@ -604,6 +676,23 @@ export function parseApplyPatch(command) {
 }
 
 /**
+ * Shared patch-to-Claude Write/Edit shape expansion helper for Codex `apply_patch` and OpenCode `patch`.
+ */
+function expandPatchShape(shape, raw) {
+  const parsed = parseApplyPatch(raw);
+  if (!parsed) return shape;
+  const isWrite = parsed.op === 'add';
+  const toolInput = { ...shape.tool_input, file_path: parsed.filePath };
+  if (isWrite) {
+    toolInput.content = parsed.newContent;
+  } else {
+    toolInput.new_string = parsed.newContent;
+    toolInput.old_string = parsed.oldContent;
+  }
+  return { ...shape, tool_name: isWrite ? 'Write' : 'Edit', tool_input: toolInput };
+}
+
+/**
  * Expands Codex apply_patch payload into Claude Edit/Write shape (remapping tool_name + extracting content).
  *   - Add File    → Write (tool_input.content = newContent)
  *   - Update File → Edit  (tool_input.new_string = newContent, old_string = oldContent)
@@ -617,17 +706,44 @@ export function parseApplyPatch(command) {
  * @returns {object}
  */
 export function expandCodexApplyPatch(shape) {
-  const parsed = parseApplyPatch(shape.tool_input?.command);
-  if (!parsed) return shape;
-  const isWrite = parsed.op === 'add';
-  const toolInput = { ...shape.tool_input, file_path: parsed.filePath };
-  if (isWrite) {
-    toolInput.content = parsed.newContent;
-  } else {
-    toolInput.new_string = parsed.newContent;
-    toolInput.old_string = parsed.oldContent;
+  return expandPatchShape(shape, shape.tool_input?.command);
+}
+
+/**
+ * Expands OpenCode v2 `patch` payload (`tool_input.patchText`, measured 2026-12-11 on opencode 2.5.1)
+ * into Claude Write/Edit shape using the shared `parseApplyPatch` parser (same Lark grammar).
+ */
+export function expandOpenCodePatch(shape) {
+  return expandPatchShape(shape, shape.tool_input?.patchText ?? shape.tool_input?.command);
+}
+
+/**
+ * Maps OpenCode v2 tool input fields to Claude `tool_input` keys (additive — preserves original keys).
+ * Measured on opencode 2.5.1:
+ *   - write: `{ path, content }`                     → adds `file_path`
+ *   - edit:  `{ path, oldString, newString, ... }`   → adds `file_path`, `old_string`, `new_string`
+ *   - read:  `{ path, offset?, limit? }`             → adds `file_path`
+ *   - shell: `{ command, workdir?, ... }`            → `workdir` mapped to `commandCwd` separately
+ */
+function mapOpenCodeArgs(args, normalizedToolName) {
+  if (!args || typeof args !== 'object') return {};
+  const mapped = { ...args };
+  if (normalizedToolName === 'Write' || normalizedToolName === 'Edit' || normalizedToolName === 'Read') {
+    if (typeof args.path === 'string' && !('file_path' in mapped)) mapped.file_path = args.path;
   }
-  return { ...shape, tool_name: isWrite ? 'Write' : 'Edit', tool_input: toolInput };
+  if (normalizedToolName === 'Edit') {
+    if (typeof args.oldString === 'string' && !('old_string' in mapped)) mapped.old_string = args.oldString;
+    if (typeof args.newString === 'string' && !('new_string' in mapped)) mapped.new_string = args.newString;
+  }
+  return mapped;
+}
+
+/** Resolves OpenCode `shell` tool `workdir` against `cwd` as `commandCwd` (consumed by `withCommandCwd`). */
+function deriveOpenCodeCommandCwd(toolInput, cwd, normalizedToolName) {
+  if (normalizedToolName !== 'Bash') return undefined;
+  const raw = toolInput?.workdir;
+  if (typeof raw !== 'string' || raw.length === 0) return undefined;
+  return resolvePath(cwd, raw);
 }
 
 /**
@@ -707,25 +823,38 @@ function deriveAntigravityToolResponse(data, cli) {
   return { exit_code: 1, error: data.error };
 }
 
+/** Normalizes a Claude-shaped payload (`{ tool_name, tool_input, cwd }`) for Codex, Grok, and OpenCode. */
+function normalizeClaudeShape(claudeShape, cli) {
+  // Codex file editing sends tool_name='apply_patch' + patch body in tool_input.command — expand into Edit/Write shape
+  // (otherwise Edit|Write gates and content guards remain ineffective).
+  if (cli === 'codex' && claudeShape.tool_name === 'apply_patch') {
+    return expandCodexApplyPatch(claudeShape);
+  }
+  // Codex variant tool names and Grok native tool names collapse to canonical Claude names via normalizeCliToolName.
+  if (cli === 'codex' || cli === 'grok') {
+    const canonical = normalizeCliToolName(claudeShape.tool_name, cli);
+    return canonical !== claudeShape.tool_name ? { ...claudeShape, tool_name: canonical } : claudeShape;
+  }
+  if (cli === 'opencode') {
+    if (claudeShape.tool_name === 'patch') return expandOpenCodePatch(claudeShape);
+    const canonical = normalizeCliToolName(claudeShape.tool_name, cli);
+    const toolInput = mapOpenCodeArgs(claudeShape.tool_input, canonical);
+    const commandCwd = deriveOpenCodeCommandCwd(toolInput, claudeShape.cwd, canonical);
+    return {
+      ...claudeShape,
+      tool_name: canonical,
+      tool_input: toolInput,
+      ...(commandCwd ? { commandCwd } : {}),
+    };
+  }
+  return claudeShape;
+}
+
 export function normalizePayload(data, cli) {
   if (!data || typeof data !== 'object') return { tool_name: '', tool_input: {} };
 
   const claudeShape = pickClaudeShape(data);
-  if (claudeShape) {
-    // Codex file editing sends tool_name='apply_patch' + patch body in tool_input.command — expand into Edit/Write shape
-    // (otherwise Edit|Write gates and content guards remain ineffective). Other tools/CLIs pass through as-is.
-    if (cli === 'codex' && claudeShape.tool_name === 'apply_patch') {
-      return expandCodexApplyPatch(claudeShape);
-    }
-    // Codex variant tool names (flat shape — shell/run_shell/run_shell_command/exec_command) → canonical Bash.
-    // Collapses to canonical Claude names via normalizeCliToolName (reverse derived from matcher SSOT) so main guard
-    // branches like tool_name==='Bash' recognize them. Same processing as nested shape.
-    if (cli === 'codex') {
-      const canonical = normalizeCliToolName(claudeShape.tool_name, cli);
-      if (canonical !== claudeShape.tool_name) return { ...claudeShape, tool_name: canonical };
-    }
-    return claudeShape;
-  }
+  if (claudeShape) return normalizeClaudeShape(claudeShape, cli);
 
   const toolName = extractToolName(data);
   const normalizedName = normalizeCliToolName(toolName, cli);

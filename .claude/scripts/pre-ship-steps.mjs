@@ -24,7 +24,6 @@
 
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { inferBranchFromWorktreePath } from '../../.cli/lib/worktree-plan-path.mjs';
 import { resolveMainRepoRoot } from '../../.cli/lib/worktree-path.mjs';
 import { formatStreakWarning } from '../../.cli/lib/ship-quality-ledger.mjs';
@@ -35,6 +34,7 @@ import {
   formatTrunkCensusLine,
   recordAnswer,
 } from './lib/pre-ship-steps.mjs';
+import { isDirectInvocation } from './lib/direct-invocation.mjs';
 
 const STATUS_MARK = {
   [STEP_STATUS.OK]: 'PASS',
@@ -229,10 +229,6 @@ export function emit(command, state, args, base, writeFn = (s) => process.stdout
   return state.ready ? 0 : 2;
 }
 
-export function isMainModule(moduleUrl, argv1) {
-  return moduleUrl === pathToFileURL(argv1 ?? '').href;
-}
-
-if (isMainModule(import.meta.url, process.argv[1])) {
+if (isDirectInvocation(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

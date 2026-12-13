@@ -5,12 +5,12 @@
   "bundles": {
     "git-worktree-isolation": {
       "title": "Git/Worktree Isolation + AI Safety Git Guards + Worktree Creation Tools (Multi-CLI)",
-      "bundle_version": "1.5",
+      "bundle_version": "1.7",
       "source": {
         "repo": "brief2dev",
-        "commit": "ddaf1a3e42c379abba9b1468ade7ef95889091c5"
+        "commit": "d0847c0ce20e36d33ea8c475e02a58c6df9aa0ce"
       },
-      "transplanted_at": "2026-11-09T17:56:19.696Z",
+      "transplanted_at": "2026-12-13T05:28:41.251Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle git-worktree-isolation --target <this-project-root> --json",
       "files": [
         {
@@ -37,22 +37,22 @@
         {
           "path": ".claude/scripts/approval-trust.mjs",
           "role": "managed",
-          "sha256": "d9c07679b33b90dab40f919d0f1516a0b6a242b4b57e1fa745b86bdaf5a9cf9f"
+          "sha256": "ab1b57b2048b61780e7f13c1a3e31efa7079462fbcfb987363c25c82edc639fe"
         },
         {
           "path": ".claude/scripts/audit-self-improving-loop.mjs",
           "role": "managed",
-          "sha256": "21bc4277783079a131bcf55f2cfa66e42fd6fc15ab3b40bf60f213bab975d4a6"
+          "sha256": "10abd8ea57017cc9af8cf4318928848a9f328df52f7cb8cd764996714f17358f"
         },
         {
           "path": ".claude/scripts/create-pr/ops.mjs",
           "role": "managed",
-          "sha256": "e41c8f64dcd676bc0473b0d9af7dd8fe5fc27680c6c6ad96449a51cea23fb7dc"
+          "sha256": "ecbfafbf410e69c3dad8890b85a7f93805afa0da5089d3b7a2d46e3eb876e330"
         },
         {
           "path": ".claude/scripts/followup-debt-tracker.mjs",
           "role": "managed",
-          "sha256": "b637c118eea357c3259f933db4cfbaee61cc2d1b7a87b84fa64eeba192536ebb"
+          "sha256": "0973cac5171a9e083426f63846c62fa508a7c0febc9ca074d4e63c08352cc3d6"
         },
         {
           "path": ".claude/scripts/lib/approval-policy.mjs",
@@ -67,7 +67,7 @@
         {
           "path": ".claude/scripts/lib/atomic-fs.mjs",
           "role": "managed",
-          "sha256": "a0dd31f2999f23a66b7f3c70a5319bc8f5d80c39341dcd6a67f8e66eb770bf64"
+          "sha256": "8292113b01b81a66315614d006992be2955c167c50bc4a32f3b15bb1f01dd61f"
         },
         {
           "path": ".claude/scripts/lib/change-reach.mjs",
@@ -92,12 +92,12 @@
         {
           "path": ".claude/scripts/lib/code-ownership-index.mjs",
           "role": "managed",
-          "sha256": "bd193ea65baf57d50a63e414888750923c8008c87d53c8fb57df541bda8980ab"
+          "sha256": "e73bba62e3130b3075854e7f9d24300d59eb7ae2471b3212bd2f300cf37493e3"
         },
         {
           "path": ".claude/scripts/lib/deck-impact.mjs",
           "role": "managed",
-          "sha256": "5a109510b9c73fd78af3d8990864c6a91d3957fc3e60745a49f73d936915e4a8"
+          "sha256": "0bda83f588c7f59ba3c33d8503931813b2b5ac959bcda61220e56c57fad1c511"
         },
         {
           "path": ".claude/scripts/lib/deck-signals.mjs",
@@ -113,6 +113,11 @@
           "path": ".claude/scripts/lib/deck-visuals.mjs",
           "role": "managed",
           "sha256": "d69aedaef422be6cd30963aa64eb1f8b11c25c9c4feb1bd46c81ba0d8f2e6bf3"
+        },
+        {
+          "path": ".claude/scripts/lib/direct-invocation.mjs",
+          "role": "managed",
+          "sha256": "7842c564f9b4ae909ab2d0e9fdbb6431c37e3128277cef8a4f756a7195f05e95"
         },
         {
           "path": ".claude/scripts/lib/doc-outline.mjs",
@@ -155,6 +160,11 @@
           "sha256": "f28cb5c3cac5de56058d4ee14beba1f4da094ae9330ecbafde1d5e7e4c6a6cc7"
         },
         {
+          "path": ".claude/scripts/lib/red-on-base.mjs",
+          "role": "managed",
+          "sha256": "0fda4607105846e852868d3931ead4fc42f7418a70b2cd230eb7d4592c9dfe7f"
+        },
+        {
           "path": ".claude/scripts/lib/review-deck-core.mjs",
           "role": "managed",
           "sha256": "9e07e5667b0faf4f5d0529d0b7f3fc742b1fa316977f8c508c44c0f833cfdea0"
@@ -192,7 +202,7 @@
         {
           "path": ".claude/scripts/lib/task-passport.mjs",
           "role": "managed",
-          "sha256": "8530d5f415444acb8e88d23d056d29f15a8c4a5c1c5e5aa6952699f02dd26a24"
+          "sha256": "c26ecb373392d85cd3d0b8d137191fd010662155aca3a09424a6aed88f2a7bf2"
         },
         {
           "path": ".claude/scripts/lib/toolchain.mjs",
@@ -222,37 +232,37 @@
         {
           "path": ".claude/scripts/mark-pre-ship-confirmed.mjs",
           "role": "managed",
-          "sha256": "dc94b338227e08b94c77d21942681fc53f17677de71c9c7e9b65f4df1d5cbd3a"
+          "sha256": "a3be36fe88cd933018559f76cba40e31ee21598ec97adef8799d57b15e63ed8d"
         },
         {
           "path": ".claude/scripts/pre-ship-steps.mjs",
           "role": "managed",
-          "sha256": "69b0f8ae076a000b5080d1efb1819cc6974f14e33d195c402c168e551526c8a7"
+          "sha256": "3fc9626ee5c1dd36d0901dd81c02fbde5aa14e36c71fe528bbb38488d53028bd"
         },
         {
           "path": ".claude/scripts/record-quality-gate.mjs",
           "role": "managed",
-          "sha256": "2ec432cb1838c0b054489b8b53812b4d2fc72279f6da73a050d5354aa21ee330"
+          "sha256": "bbcb9ee11fc6657c8394764f9ff03a136c6d5fc511596a42b0525a4fa60b5cb9"
         },
         {
           "path": ".claude/scripts/regression-test-lock.mjs",
           "role": "managed",
-          "sha256": "eeba5891d29f8f7c34e247ae4ea5ff940c47fa4fcc33cb8a23ad5d089502ba3f"
+          "sha256": "ce439626b19fafa64e8bd6c9fd17e0ce45a7dc313eee0584238236aa6b5a7650"
         },
         {
           "path": ".claude/scripts/review-deck.mjs",
           "role": "managed",
-          "sha256": "fc0cfb16d5573a13476fed6e4b80cc07b37382a4b4007646ab3adf57b717e950"
+          "sha256": "4bf31cfab446e4efef431bb9df73789c8fbefb8ea4784ae79463a44baef7d8d7"
         },
         {
           "path": ".claude/scripts/ship-deck.mjs",
           "role": "managed",
-          "sha256": "6cb50a36309cad69e3cd8c7187436c925ac21618b1fe275b3fac78fbde8c2c41"
+          "sha256": "4b2e88b35bd6db39760b832c3fe2cbbf5f1cafed6672649cef0a9cbb897ac113"
         },
         {
           "path": ".claude/scripts/task-interpretation.mjs",
           "role": "managed",
-          "sha256": "5c081ecd77117bd43b88bbcb9d2edc349067255038159753bac09a799242c116"
+          "sha256": "6d5faf0d78da434b582b3bfcb6c39ecacef4f68f5e145afefa7a0fcf40d22e6b"
         },
         {
           "path": ".claude/scripts/trunk-ref-guard.mjs",
@@ -267,7 +277,7 @@
         {
           "path": ".claude/scripts/worktree-new.mjs",
           "role": "managed",
-          "sha256": "8a5ffbc653558994943b407c4afb08d1d16b1752a0ce7b6edb3b50b5ec0e99ca"
+          "sha256": "abd545090050bb3c5fb961b3bd69b7aa4378806264dc6769fdb414f034444dce"
         },
         {
           "path": ".claude/scripts/wt-run.mjs",
@@ -301,7 +311,7 @@
         {
           "path": ".cli/hooks/commit-guard.mjs",
           "role": "managed",
-          "sha256": "f28b726145a0fe2bd0414f85d7b0c1d7bc8f42496832078b6c97ba5420cc4848"
+          "sha256": "37e3d020c42ef6846efbb3123a7ffab6ae82d9c5fb058fdab5a77ec809585529"
         },
         {
           "path": ".cli/hooks/destructive-git-guard.mjs",
@@ -311,12 +321,12 @@
         {
           "path": ".cli/hooks/pre-ship-review-guard.mjs",
           "role": "managed",
-          "sha256": "8291b0a54ee9b3b1f20ffa7ca7d02c952fee200239f80ecfbc7073eda6c8c1a0"
+          "sha256": "ca28ef77bd4aa66538bead22eb6ab8f22e1cccaca0002324a9375dd8072d351d"
         },
         {
           "path": ".cli/hooks/trunk-start-warning.mjs",
           "role": "managed",
-          "sha256": "a1a066c1a93da6515de26054a293fedb9a2abcdec52a4c2e4228c0b4a6e74aec"
+          "sha256": "9c3eb00128634e3d34abb625b2dd90be99e70577944a7ecc1e5ae1fdcc672194"
         },
         {
           "path": ".cli/hooks/worktree-owner-tracker.mjs",
@@ -326,7 +336,7 @@
         {
           "path": ".cli/hooks/worktree-policy-guard.mjs",
           "role": "managed",
-          "sha256": "255cd53bd833082fb795efc2060f62007430470c95d2a1554b3244140037ab20"
+          "sha256": "677f88076d0ebe4e3c1fe8922f2c0eeeeabd9ddb9c3675e4a930fa372dc2e4b8"
         },
         {
           "path": ".cli/hooks/worktree-session-owner-guard.mjs",
@@ -356,12 +366,17 @@
         {
           "path": ".cli/lib/cli-adapter-utils.mjs",
           "role": "managed",
-          "sha256": "805861e7766579903eff800bb55a3bea8ed49e4aed4d887e798c8a51bb093815"
+          "sha256": "e40a2f977b1c3ce53f3f039f429fe076a8ba6ba237b91c827710c96a11bb4d21"
         },
         {
           "path": ".cli/lib/create-pr-lease.mjs",
           "role": "managed",
           "sha256": "379090aaf762f7b44c96d53de0ce7610fb6602486dc1ba9d116f49288e4d6493"
+        },
+        {
+          "path": ".cli/lib/direct-invocation.mjs",
+          "role": "managed",
+          "sha256": "7842c564f9b4ae909ab2d0e9fdbb6431c37e3128277cef8a4f756a7195f05e95"
         },
         {
           "path": ".cli/lib/git-commit-target.mjs",
@@ -381,7 +396,7 @@
         {
           "path": ".cli/lib/hook-flags.mjs",
           "role": "managed",
-          "sha256": "b7cf3cde56b07238a92f1abb123b4c8fa4417ea8fe3d229ce375e206b6fc8b68"
+          "sha256": "0fc8717472f64959370e88aa4049b7b851b35260127b6fdbc05f021fae577000"
         },
         {
           "path": ".cli/lib/hook-output.mjs",
@@ -396,17 +411,17 @@
         {
           "path": ".cli/lib/hook-registry.mjs",
           "role": "managed",
-          "sha256": "6689845c7c3834681666582405b5af7ad87a8b0ff416d0d812a46a4df02ab7a7"
+          "sha256": "ad72f8171faa05f9eb45f13ba351a826f401b8d71e5dff00a8eea9bfac94f2a1"
         },
         {
           "path": ".cli/lib/layout-resolver.mjs",
           "role": "managed",
-          "sha256": "5837e3c0094925c168c75ae93534d64aab16db8f6164b1b26dd763671c63c143"
+          "sha256": "9e93be33bdbec3937ad6a4c9a674ae0ceb0af9705141b3d2d47e12796e359c39"
         },
         {
           "path": ".cli/lib/quality-gate-labels.mjs",
           "role": "managed",
-          "sha256": "8fd23bf4953cb4447ee75b9a005d23ddef7da5f8e4bde769e53a1e93a9dd9d11"
+          "sha256": "8139e32654a7a4db5c875eb173c946bb6e2c8d7045c343b8e1412c56428b4037"
         },
         {
           "path": ".cli/lib/section-template-renderer.mjs",
@@ -436,7 +451,7 @@
         {
           "path": ".cli/lib/test-lock.mjs",
           "role": "managed",
-          "sha256": "273486aafc52ea66ceed097114939731af3a3acd475af6136be360e66192d9f4"
+          "sha256": "3cff4e06a487a4cccad9592792de8165d0907ea2b9dce01d626b8b74c502cb3c"
         },
         {
           "path": ".cli/lib/trunk-branch.mjs",
@@ -451,7 +466,7 @@
         {
           "path": ".cli/lib/utils.mjs",
           "role": "managed",
-          "sha256": "e00c1f00c3437db0f41df278476cde95fc0c09c22afad6509627d23dfe9983cb"
+          "sha256": "446eada7ef553b3499cea5f57c8937d46f8825f89468f8cb42ef2f3065285680"
         },
         {
           "path": ".cli/lib/worktree-owner-lease.mjs",
@@ -466,7 +481,7 @@
         {
           "path": ".cli/lib/worktree-plan-path.mjs",
           "role": "managed",
-          "sha256": "27fcefe400827fa29db247686a65b905394e01e39e43acc9fa7a4c4e7581a71b"
+          "sha256": "bddb72f838eab90bbad9e4b5f9ec4e1dd57609db6744e7f2841efd944ba73435"
         },
         {
           "path": ".cli/lib/worktree-plan-status.mjs",
@@ -482,6 +497,21 @@
           "path": ".codex/hooks.json",
           "role": "managed",
           "sha256": "e7acbd71407f7cfdfc2e9e9557779093b9ec699bb34b9c368cf07e6fdf8c755e"
+        },
+        {
+          "path": ".grok/hooks/hooks.json",
+          "role": "managed",
+          "sha256": "d441457b04b42580648b0a150f0ca81ca39242f4c9e3ee56ef29e1176e941695"
+        },
+        {
+          "path": ".opencode/hooks.json",
+          "role": "managed",
+          "sha256": "a47bc58744166608a1cbf6564300775c59c8518837f03b15a17b2539dd296f92"
+        },
+        {
+          "path": ".opencode/plugins/cli-hooks-bridge.js",
+          "role": "managed",
+          "sha256": "5f2fe89ea12c29713faa81422a503ffc9d64a012f92e6eb8630a7b1192d19f26"
         }
       ],
       "makefile_targets": [

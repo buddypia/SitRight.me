@@ -40,6 +40,7 @@ import {
 } from '../../../.cli/lib/worktree-plan-path.mjs';
 import { readQualityGateRecord, checkQualityGateStaleness } from '../lib/worktree-quality-gate.mjs';
 import { recordQualityGate } from '../record-quality-gate.mjs';
+import { LEGACY_QUALITY_LABELS } from '../../../.cli/lib/quality-gate-labels.mjs';
 import { resolveReviewDiffId } from '../lib/pre-ship-steps.mjs';
 import { hasMilestoneDeckTrace } from '../../../.cli/lib/ship-scale.mjs';
 import { loadApprovalPolicy } from '../lib/approval-policy.mjs';
@@ -67,6 +68,7 @@ import {
   safeGit,
   shellQuote,
   withoutInheritedRepository,
+  isDirectInvocation,
 } from '../../../.cli/lib/utils.mjs';
 import { resolveShipBaseBranchStrict } from '../../../.cli/lib/ship-base-branch.mjs';
 import { detectBarMove, formatBarMoveWarning } from '../../../.cli/lib/self-improving-loop.mjs';
@@ -1975,6 +1977,23 @@ function tailLines(text, n = 40) {
 }
 
 /**
+ * Legacy labels (agent_go / skill_review_pass) are readable but never writable. Their claim rested on a
+ * gate name, so mapping them to `verified` would launder it; the label is dropped and the marker's
+ * `--quality` decides it against gates[] evidence.
+ */
+function dropLegacyQualityLabel(record) {
+  if (!LEGACY_QUALITY_LABELS.has(record.quality_label)) return { rewritten: record, notice: [] };
+  const { quality_label: legacy, ...rewritten } = record;
+  return {
+    rewritten,
+    notice: [
+      `PROOF carried legacy quality_label "${legacy}" (pre-PADR-016): not carried over the rewrite. ` +
+        `Pass --quality verified (needs empirical + formal gates[]), self_review_pass or trivial_skip to the marker.`,
+    ],
+  };
+}
+
+/**
  * Earns the PROOF back on the tree the base merge just produced, instead of demanding that someone
  * had already certified a tree that did not exist yet.
  *
@@ -2027,7 +2046,8 @@ function reverifyMergedTree(absWtPath, record, deps = {}) {
     command: CI_MIRROR_CMD.join(' '),
     detail: tailLines(output, 6),
   });
-  const res = writer(absWtPath, branch, { ...record, gates });
+  const { rewritten, notice: legacyNotice } = dropLegacyQualityLabel(record);
+  const res = writer(absWtPath, branch, { ...rewritten, gates });
   if (!res.ok) {
     // The record is read with `rejectUnknownKeys: false` and written with `true`, so a *pre-existing*
     // stray key on a record this code did not author lands here — and a live worktree carries exactly
@@ -2049,7 +2069,7 @@ function reverifyMergedTree(absWtPath, record, deps = {}) {
   console.log(`[ship-worktree] Merged tree verified. PROOF re-recorded at ${res.headSha?.slice(0, 7)}.`);
   // The re-recorded PROOF lets the push that follows skip the suite, so this run is the only one
   // whose observations exist.
-  return gateNotices(output, 'merged-tree re-verification');
+  return [...legacyNotice, ...gateNotices(output, 'merged-tree re-verification')];
 }
 
 /**
@@ -3075,7 +3095,7 @@ function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+if (isDirectInvocation(import.meta.url)) {
   // Every git this CLI runs names its repository by `-C` / cwd; an inherited pointer overrides both.
   for (const pointer of INHERITED_REPOSITORY_POINTERS) delete process.env[pointer];
   main();

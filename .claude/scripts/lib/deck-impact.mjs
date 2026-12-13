@@ -129,7 +129,7 @@ const CONTRACT_SURFACES = [
     id: 'skills',
     label: 'Skill Contract (AI Action Directives)',
     question: 'AI behavior will change — do directives contradict machine enforcement?',
-    match: (p) => /^\.claude\/skills\/.*\/(SKILL\.md|MANIFEST\.json)$/.test(p),
+    match: (p) => /^\.claude\/(?:skills|scaffold-skills)\/.*\/(SKILL\.md|MANIFEST\.json)$/.test(p),
   },
   {
     id: 'entrypoint',

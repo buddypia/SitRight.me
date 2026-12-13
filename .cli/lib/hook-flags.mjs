@@ -9,15 +9,43 @@
  *   ✅ Modify `profile` field in hook-registry.mjs entry + run regen-hooks-settings.mjs
  *
  * Environment variables:
- *   ECC_HOOK_PROFILE   = minimal | standard (default: standard)
+ *   ECC_HOOK_PROFILE   = minimal | freehand | standard (default: standard)
  *   ECC_DISABLED_HOOKS = Comma-separated hookId list (forced disabling)
+ *
+ * Profile tiers (strict subset chain: minimal ⊂ freehand ⊂ standard):
+ *   - minimal  : Critical security / trunk / worktree policy guards only
+ *   - freehand : Frontier-model lean profile (FreeHand arXiv:2612.02442 "crutch vs. cage") —
+ *                retains all minimal + deterministic safety, integrity, ownership, test-lock,
+ *                and context/cache meter hooks while silencing prescriptive prompt-injection
+ *                and advisory reminder hooks that bloat frontier model context.
+ *   - standard : Full hook suite (default — retains structured guidance for all model tiers)
  *
  * @see .cli/lib/hook-registry.mjs (Single SSOT)
  * @see .claude/rules/common/hooks.md (R-CM-006 Rule 4)
  */
 import { flattenRegistry } from './hook-registry.mjs';
 
-const VALID_PROFILES = new Set(['minimal', 'standard']);
+const VALID_PROFILES = new Set(['minimal', 'freehand', 'standard']);
+
+/**
+ * Deterministic safety/integrity/meter hooks included in the `freehand` frontier profile
+ * on top of `minimal` (excludes verbose prompt-injection / steering hooks).
+ */
+export const FREEHAND_SAFETY_GUARDS = Object.freeze(new Set([
+  'commit-guard',
+  'guardrail-guard',
+  'worktree-session-owner-guard',
+  'coverage-threshold-guard',
+  'phase-boundary-file-guard',
+  'bash-file-integrity-guard',
+  'worktree-owner-tracker',
+  'pipeline-change-tracker',
+  'prompt-injection-guard',
+  'review-answer-ingest',
+  'context-alert-guard',
+  'subagent-limit-guard',
+  'subagent-cleanup',
+]));
 
 let _profileMapCache = null;
 
@@ -25,13 +53,20 @@ function buildProfileMap() {
   if (_profileMapCache) return _profileMapCache;
   const flat = flattenRegistry();
   const minimalIds = new Set();
+  const freehandIds = new Set();
   const standardIds = new Set();
   for (const h of flat) {
-    if (h.profile === 'minimal') minimalIds.add(h.id);
-    else if (h.profile === 'standard') standardIds.add(h.id);
+    if (h.profile === 'minimal') {
+      minimalIds.add(h.id);
+      freehandIds.add(h.id);
+    } else if (h.profile === 'standard') {
+      standardIds.add(h.id);
+      if (FREEHAND_SAFETY_GUARDS.has(h.id)) freehandIds.add(h.id);
+    }
   }
   _profileMapCache = {
     minimal: minimalIds,
+    freehand: freehandIds,
     standard: new Set([...minimalIds, ...standardIds]),
   };
   return _profileMapCache;

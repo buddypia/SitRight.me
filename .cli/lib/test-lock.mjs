@@ -300,12 +300,14 @@ export function parseAddedLog(text) {
 /**
  * Whether `sha` is a red commit: it changes test files and nothing else. `--no-renames` so a moved test is
  * a delete plus an add (both test paths); `--root` so a root commit is judged too. Unknown (git failed) is
- * not red — fail-open, like every other git read here.
+ * not red — fail-open, like every other git read here — unless the caller passes `unknown: true`
+ * (commit-guard's amend gate, where an unanswered question must not read as "safe to rewrite").
  */
-function isRedCommit(gitFn, sha) {
+export function isRedCommit(gitFn, sha, { unknown = false } = {}) {
   if (!sha) return false;
   const out = gitFn(`diff-tree --no-commit-id --name-only -r --no-renames --root ${shellQuote(sha)}`);
-  const files = String(out ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  if (out == null) return unknown;
+  const files = String(out).split('\n').map((l) => l.trim()).filter(Boolean);
   return files.length > 0 && files.every((f) => isTestFilePath(f.replace(/\\/g, '/')));
 }
 

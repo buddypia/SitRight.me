@@ -7,9 +7,8 @@
 
 import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, renameSync, unlinkSync, realpathSync } from 'fs';
 import { join, dirname, basename, resolve } from 'path';
-import { pathToFileURL } from 'url';
 import { homedir } from 'os';
-import { execSync, spawnSync } from 'child_process';
+import { execSync, execFileSync, spawnSync } from 'child_process';
 import { randomBytes } from 'crypto';
 import { isHookEnabled } from './hook-flags.mjs';
 
@@ -227,8 +226,71 @@ export function safeExec(cmd, cwd, options = {}) {
  * @param {number} [options.timeout=10000] - Timeout in milliseconds
  * @returns {string|null}
  */
+const UNQUOTED_SHELL_META_RE = /[|&;<>()`$*?[\]\n\r\t\\]/;
+
+function readSingleQuotedSegment(str, startIdx) {
+  let out = '';
+  let i = startIdx + 1;
+  while (i < str.length) {
+    if (str[i] === "'") return { value: out, nextIndex: i + 1 };
+    out += str[i++];
+  }
+  return null;
+}
+
+function readSafeGitToken(gitArgs, startIdx) {
+  let value = '';
+  let i = startIdx;
+  while (i < gitArgs.length && gitArgs[i] !== ' ') {
+    const ch = gitArgs[i];
+    if (ch === "'") {
+      const seg = readSingleQuotedSegment(gitArgs, i);
+      if (!seg) return null;
+      value += seg.value;
+      i = seg.nextIndex;
+    } else if (ch === '\\' && gitArgs[i + 1] === "'") {
+      value += "'";
+      i += 2;
+    } else {
+      if (UNQUOTED_SHELL_META_RE.test(ch)) return null;
+      if (i === startIdx && (ch === '~' || ch === '#')) return null;
+      value += ch;
+      i++;
+    }
+  }
+  return { value, nextIndex: i };
+}
+
+function tokenizeSafeGitArgs(gitArgs) {
+  if (typeof gitArgs !== 'string' || gitArgs.includes('"')) return null;
+  const argv = [];
+  let i = 0;
+  while (i < gitArgs.length) {
+    while (i < gitArgs.length && gitArgs[i] === ' ') i++;
+    if (i >= gitArgs.length) break;
+    const tok = readSafeGitToken(gitArgs, i);
+    if (!tok) return null;
+    argv.push(tok.value);
+    i = tok.nextIndex;
+  }
+  return argv;
+}
+
 export function safeGit(gitArgs, cwd, options = {}) {
-  return safeExec(`git ${gitArgs}`, cwd, options);
+  const argv = tokenizeSafeGitArgs(gitArgs);
+  if (!argv) return safeExec(`git ${gitArgs}`, cwd, options);
+  try {
+    return execFileSync('git', argv, {
+      cwd,
+      encoding: 'utf-8',
+      timeout: Math.max(options.timeout ?? 10000, execTimeoutFloorMs()),
+      maxBuffer: options.maxBuffer ?? SAFE_EXEC_MAX_BUFFER,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: withoutInheritedRepository(),
+    }).trim();
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -294,15 +356,20 @@ export function measureSpawnLatencyMs({ samples = 5, spawn = spawnSync, now = ()
   return times[Math.floor(count / 2)];
 }
 
+export const TRAILING_HARNESS_DIRS = new Set(['.claude', '.agents', '.codex', '.cli']);
+
 /**
  * Resolves project root directory (Worktree-aware).
  * Priority: CLAUDE_PROJECT_DIR > hookData.cwd > process.cwd()
  * Resolves back to original project root when executed inside a worktree (.worktrees/...).
  *
- * **Normalization of trailing `.claude` segment**: Must never return a path ending in `.claude`
- * across any priority source (e.g., standalone execution with unset env where cwd happens to be under `.claude`).
- * Since real project roots cannot be named `.claude`, reusing such paths in `join(dir, '.claude', 'state')`
- * creates nested `.claude/.claude/state` paths. Removes trailing `.claude` segments via walk-up.
+ * **Normalization of trailing harness segments (`.claude`, `.agents`, `.codex`, `.cli`)**: Must
+ * never return a path ending in a CLI/harness config directory across any priority source (e.g.,
+ * standalone execution with unset env where Antigravity runs `.agents/hooks.json` with
+ * `cwd = <repo>/.agents` in a target whose `.agents` is a real directory rather than a symlink to
+ * `.claude`, or cwd under `.claude`/`.codex`/`.cli`). Reusing such paths in
+ * `join(dir, '.claude', 'state')` creates nested `.agents/.claude/state` or `.claude/.claude/state`
+ * directories. Removes trailing harness segments via walk-up.
  *
  * @param {object} [hookData] - Hook stdin data (may contain data.cwd)
  * @returns {string} Absolute path to project root
@@ -313,7 +380,7 @@ export function resolveProjectDir(hookData) {
   if (wtIndex !== -1) {
     dir = dir.substring(0, wtIndex);
   }
-  while (basename(dir) === '.claude') {
+  while (TRAILING_HARNESS_DIRS.has(basename(dir))) {
     dir = dirname(dir);
   }
   return dir;
@@ -612,17 +679,7 @@ export function safeHookMain(fn) {
  * @param {string} importMetaUrl - `import.meta.url` of caller
  * @returns {boolean}
  */
-export function isDirectInvocation(importMetaUrl) {
-  try {
-    const entry = process.argv[1];
-    if (!entry || typeof importMetaUrl !== 'string') return false;
-    if (importMetaUrl === pathToFileURL(entry).href) return true;
-    // Direct symlink execution (macOS /tmp → /private/tmp)
-    return importMetaUrl === pathToFileURL(realpathSync(entry)).href;
-  } catch {
-    return false; // Non-direct execution on unevaluable (safe side effect-free default)
-  }
-}
+export { isDirectInvocation } from './direct-invocation.mjs';
 
 // ═══════════════════════════════════════════════════════════════
 // Execution Telemetry — Process Gate Independent of Dispatch Path

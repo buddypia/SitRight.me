@@ -61,8 +61,8 @@ import {
   resolveMainRoot,
   resolveBranch,
   resolveWorktreeDir,
-  isMainModule,
-} from './mark-pre-ship-confirmed.mjs';
+  } from './mark-pre-ship-confirmed.mjs';
+import { isDirectInvocation } from './lib/direct-invocation.mjs';
 
 const USAGE =
   'Usage: node .claude/scripts/record-quality-gate.mjs <branch | worktree-path> ' +
@@ -226,6 +226,6 @@ function main(argv) {
   }
 }
 
-if (isMainModule(import.meta.url, process.argv[1])) {
+if (isDirectInvocation(import.meta.url)) {
   main(process.argv);
 }

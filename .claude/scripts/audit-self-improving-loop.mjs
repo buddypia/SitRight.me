@@ -36,7 +36,7 @@ import {
   liveTokensIn,
   retirementCandidates,
 } from '../../.cli/lib/self-improving-loop.mjs';
-import { measureSpawnLatencyMs } from '../../.cli/lib/utils.mjs';
+import { measureSpawnLatencyMs, isDirectInvocation } from '../../.cli/lib/utils.mjs';
 import { readSpawnLatency } from './lib/vitest-spawn-latency-reporter.mjs';
 
 /**
@@ -270,6 +270,6 @@ function main() {
 
 // Only run main on direct execution to prevent running CLI when tests import this module
 // (learnings `hook-module-runs-on-import`).
-if (process.argv[1] && process.argv[1].endsWith('audit-self-improving-loop.mjs')) {
+if (isDirectInvocation(import.meta.url)) {
   main();
 }
