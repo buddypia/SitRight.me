@@ -36,9 +36,8 @@
  */
 
 import { isAbsolute, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-import { safeGit } from '../../.cli/lib/utils.mjs';
+import { safeGit, isDirectInvocation } from '../../.cli/lib/utils.mjs';
 import { inferBranchFromWorktreePath } from '../../.cli/lib/worktree-plan-path.mjs';
 import { resolveWorktreeRoot } from '../../.cli/lib/worktree-path.mjs';
 import {
@@ -328,6 +327,6 @@ export function main(argv = process.argv.slice(2), cwd = process.cwd()) {
   return 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url)) {
   process.exit(main());
 }

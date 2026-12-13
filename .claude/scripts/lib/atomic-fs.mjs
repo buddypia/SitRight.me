@@ -59,7 +59,7 @@ import { randomBytes } from 'node:crypto';
 export async function writeJsonAtomic(path, data, opts = {}) {
   const { spaces = 2 } = opts;
   const dir = dirname(path);
-  const base = path.slice(dir.length + 1);
+  const base = basename(path);
   const rand = randomBytes(6).toString('hex');
   const tmp = join(dir, `.${base}.tmp.${rand}`);
 
@@ -138,7 +138,7 @@ export function appendJsonlAtomicSync(path, entry) {
 export function writeJsonAtomicSync(path, data, opts = {}) {
   const { spaces = 2 } = opts;
   const dir = dirname(path);
-  const base = path.slice(dir.length + 1);
+  const base = basename(path);
   const rand = randomBytes(6).toString('hex');
   const tmp = join(dir, `.${base}.tmp.${rand}`);
 
@@ -177,7 +177,7 @@ export function writeJsonAtomicSync(path, data, opts = {}) {
  */
 export function writeTextAtomicSync(path, text) {
   const dir = dirname(path);
-  const base = path.slice(dir.length + 1);
+  const base = basename(path);
   const rand = randomBytes(6).toString('hex');
   const tmp = join(dir, `.${base}.tmp.${rand}`);
 

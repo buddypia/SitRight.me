@@ -21,6 +21,8 @@ const config = [
       '.claude/**',
       '.cli/**',
       '.codex/**',
+      '.grok/**',
+      '.opencode/**',
       'data/**',
     ],
   },

@@ -406,7 +406,8 @@ export function buildCodeOwnershipIndex(projectDir = process.cwd(), options = {}
       id,
       title: registry.title || context?.title || id,
       domain: registry.domain || context?.domain || null,
-      status: registry.status || context?.quick_resume?.current_state || 'unknown',
+      // CONTEXT.json is the feature state source; domain-map status is a deprecated fallback (feature-map).
+      status: context?.quick_resume?.current_state || registry.status || 'unknown',
       src_dir: srcDir,
       src_dir_exists: srcDir ? isDirRel(root, srcDir) : null,
       doc_dir: docDir,

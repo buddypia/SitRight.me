@@ -66,6 +66,9 @@ export const FORMAL_CHECKERS = Object.freeze([
   Object.freeze({ id: 'schema', pattern: /\bnpm run validate(?::[\w-]+)?\b|\bvalidate-ecosystem\.mjs\b|\bajv\b/ }),
   Object.freeze({ id: 'rules-as-code', pattern: /\bdata\/rules-as-code\/_runner\.mjs\b|rules-as-code-fixtures\.test\.mjs/ }),
   Object.freeze({ id: 'architecture', pattern: /\bq\.check-architecture\b|\bdepcruise\b/ }),
+  // Property-based tests (fast-check): the file must import fast-check, which a command line cannot show,
+  // so the convention is `*.property.test.*` — the name a reviewer can see in the PROOF command itself.
+  Object.freeze({ id: 'property', pattern: /\.property\.test\.[cm]?[jt]sx?\b/ }),
   Object.freeze({ id: 'quality-gate', pattern: /^make\b.*\sq\.(?:critical|check)\b/ }),
 ]);
 

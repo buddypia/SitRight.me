@@ -21,7 +21,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, relative, resolve, dirname, basename } from 'node:path';
 import { resolveMainRepoRoot } from './worktree-path.mjs';
-import { withoutInheritedRepository } from './utils.mjs';
+import { withoutInheritedRepository, TRAILING_HARNESS_DIRS } from './utils.mjs';
 
 /**
  * Worktree root when `cwd` sits inside `<projectDir>/.worktrees/...`, else null.
@@ -48,14 +48,14 @@ function nestedWorktreeRoot(projectDir, cwd) {
 
 /**
  * Project root (CLAUDE_PROJECT_DIR prioritized) — process actual root (immutable baseline for system/governance/scan).
- * Normalizes trailing `.claude` segment: identical guard to `.cli/lib/utils.mjs#resolveProjectDir`
- * (since an actual project root cannot be named `.claude`, joining `.brief2dev` directly if env/cwd was
- * inadvertently inside `.claude` would create an erroneous `.claude/.brief2dev` path).
+ * Normalizes trailing harness segments (`.claude`, `.agents`, `.codex`, `.cli`): identical guard to
+ * `.cli/lib/utils.mjs#resolveProjectDir` (joining `.brief2dev` when env/cwd sits inside a harness dir
+ * would create erroneous `.agents/.brief2dev` or `.claude/.brief2dev` paths).
  */
 let PROJECT_DIR = process.env.CLAUDE_PROJECT_DIR
   ? resolve(process.env.CLAUDE_PROJECT_DIR)
   : process.cwd();
-while (basename(PROJECT_DIR) === '.claude') {
+while (TRAILING_HARNESS_DIRS.has(basename(PROJECT_DIR))) {
   PROJECT_DIR = dirname(PROJECT_DIR);
 }
 // Main checkout root — cross-worktree scans (listAllActiveRunPaths) must start here, not in a worktree.
@@ -128,6 +128,12 @@ let _systemPersistentRootCache = null;
  * Directly joining raw root (e.g., `join(root, 'learnings.jsonl')`) is an anti-pattern appending files to main root.
  *
  * This function never throws — degrades gracefully to fallback on git failures.
+ *
+ * **Fallback caveat**: when git cannot answer (not a repo, git missing, empty output), this returns
+ * `PROJECT_DIR`. Since #1516 `PROJECT_DIR` is the *nested worktree root* when the process runs inside
+ * `<main>/.worktrees/...`, so the fallback is that worktree — not the main checkout. System-persistent
+ * data written through the fallback is therefore worktree-local, unlike the git-resolved result.
+ * Pinned by tests/unit/layout-resolver-real-worktree.test.mjs.
  *
  * @param {object} [opts]
  * @param {string} [opts.cwd=PROJECT_DIR] - Git invocation cwd (for test isolation)

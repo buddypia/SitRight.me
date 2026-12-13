@@ -705,33 +705,52 @@ function interpretationBlockFor(passport) {
   ].join('\n');
 }
 
-export function formatTaskPassportForContext(passport, { nowMs = Date.now() } = {}) {
+export function formatTaskPassportForContext(passport, { nowMs = Date.now(), compactStale = true } = {}) {
   if (!passport || typeof passport !== 'object') return '';
   const lock = passport.current_lock || {};
+  const stalenessLine = stalenessLineFor(passport, nowMs);
+  const passportFile = passport.passport_file || 'current-task-passport.json';
+  const lockLine = `current_lock: status=${lock.status || 'unknown'} stage=${lock.current_stage || 'none'} skill=${lock.current_skill || 'none'} run_id=${lock.run_id || 'none'}`;
+
+  // FreeHand A1 prefix diet: a stale (>24h) passport is historical context. Emitting a 5-line pointer
+  // instead of obsolete ai_interpretation / must_read / anti-confusion blocks cuts ~84% SessionStart tokens.
+  if (compactStale && stalenessLine) {
+    return [
+      '<ai-task-passport>',
+      `passport_file: ${passportFile}`,
+      stalenessLine,
+      `project_role: ${passport.project_role || 'unknown'}`,
+      lockLine,
+      '</ai-task-passport>',
+    ].join('\n');
+  }
+
   const evidence = passport.evidence || {};
   const activeFeatureLines = (passport.active_features || [])
     .slice(0, 4)
     .map((feature) => `${feature.feature_id || feature.path} (${feature.status || 'unknown'})`);
-  const stalenessLine = stalenessLineFor(passport, nowMs);
   const interpretationBlock = interpretationBlockFor(passport);
+  const researchFiles = (evidence.agentic_research_files || []).filter(Boolean);
 
   return [
     '<ai-task-passport>',
-    `passport_file: ${passport.passport_file || 'current-task-passport.json'}`,
+    `passport_file: ${passportFile}`,
     `objective_sha256: ${passport.active_objective?.sha256 || 'unknown'}`,
     `objective_excerpt: ${passport.active_objective?.excerpt || ''}`,
     stalenessLine,
     interpretationBlock,
     `project_role: ${passport.project_role || 'unknown'}`,
-    `current_lock: status=${lock.status || 'unknown'} stage=${lock.current_stage || 'none'} skill=${lock.current_skill || 'none'} run_id=${lock.run_id || 'none'}`,
-    'must_read_before_action:',
+    lockLine,
+    // Entry points are offered, not ordered: the model reads the ones the task touches. The label used
+    // to be `must_read_before_action` and was followed by four `anti_confusion_rules` on every prompt
+    // (3,449 injections, ~2.2 KB each by 2026-12-09) — fixed process guidance for behavior current models
+    // show unprompted. The passport JSON keeps both fields; only the per-prompt rendering dropped them.
+    'context_entrypoints (read the ones this task touches):',
     bullets(passport.must_read_before_action, 8),
-    `agentic_research_usage: ${evidence.agentic_research_usage || 'read_on_demand'}`,
-    'agentic_research_files:',
-    bullets(evidence.agentic_research_files, 6),
-    activeFeatureLines.length > 0 ? `active_features:\n${bullets(activeFeatureLines, 4)}` : 'active_features:\n  - none',
-    'anti_confusion_rules:',
-    bullets(passport.confusion_prevention, 6),
+    researchFiles.length > 0
+      ? `agentic_research_files (${evidence.agentic_research_usage || 'read_on_demand'}):\n${bullets(researchFiles, 6)}`
+      : null,
+    activeFeatureLines.length > 0 ? `active_features:\n${bullets(activeFeatureLines, 4)}` : null,
     '</ai-task-passport>',
   ].filter((line) => line !== null && line !== undefined).join('\n');
 }

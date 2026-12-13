@@ -48,14 +48,14 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {
   inferBranchFromWorktreePath,
   resolveWorktreePlanPath,
   safeBranchKey,
 } from '../../.cli/lib/worktree-plan-path.mjs';
 import { parseNameStatusRows } from '../../.cli/lib/worktree-ship-report.mjs';
-import { SAFE_EXEC_MAX_BUFFER, withoutInheritedRepository } from '../../.cli/lib/utils.mjs';
+import { SAFE_EXEC_MAX_BUFFER, withoutInheritedRepository, isDirectInvocation } from '../../.cli/lib/utils.mjs';
 import { resolveMainRepoRoot } from '../../.cli/lib/worktree-path.mjs';
 import { resolveMainRoot } from './mark-pre-ship-confirmed.mjs';
 import { slugify } from './lib/ship-deck-core.mjs';
@@ -463,6 +463,6 @@ function main() {
   runner(args, mainRoot);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isDirectInvocation(import.meta.url)) {
   main();
 }

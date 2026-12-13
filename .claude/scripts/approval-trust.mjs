@@ -20,7 +20,7 @@
 import { execFileSync } from 'node:child_process';
 import { readLedger } from '../../.cli/lib/ship-quality-ledger.mjs';
 import { resolveShipBaseBranch } from '../../.cli/lib/ship-base-branch.mjs';
-import { isDirectInvocation } from '../../.cli/lib/utils.mjs';
+import { isDirectInvocation } from './lib/direct-invocation.mjs';
 import { resolveMainRoot } from './mark-pre-ship-confirmed.mjs';
 import { loadApprovalPolicy } from './lib/approval-policy.mjs';
 import {

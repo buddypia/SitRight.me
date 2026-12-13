@@ -32,6 +32,7 @@ import {
   resolveProjectDir,
 } from '../lib/utils.mjs';
 import { HookOutput } from '../lib/hook-output.mjs';
+import { resolveWorktreeRoot } from '../lib/worktree-path.mjs';
 import { VALID_QUALITY_LABELS, formatReviewRemedy } from '../lib/quality-gate-labels.mjs';
 import {
   checkShipDeckFreshness,
@@ -278,22 +279,14 @@ export function resolveHelperPath(projectDir, cwd) {
   } catch {
     return mainPath;
   }
-  // Try worktree path if cwd is inside worktree
-  if (cwd && cwd.includes('/.worktrees/')) {
-    const idx = cwd.indexOf('/.worktrees/');
-    const after = cwd.substring(idx + '/.worktrees/'.length);
-    const segments = after.split('/').filter(Boolean);
-    for (const len of [2, 1]) {
-      if (segments.length >= len) {
-        const worktreeRoot =
-          cwd.substring(0, idx) + '/.worktrees/' + segments.slice(0, len).join('/');
-        const wtPath = join(worktreeRoot, HELPER_REL);
-        try {
-          if (existsSync(wtPath)) return wtPath;
-        } catch {
-          // fall-through to next len or main default
-        }
-      }
+  // Delegate worktree root extraction to the single pure SSOT (R-CM-037)
+  const worktreeRoot = resolveWorktreeRoot(cwd);
+  if (worktreeRoot) {
+    const wtPath = join(worktreeRoot, HELPER_REL);
+    try {
+      if (existsSync(wtPath)) return wtPath;
+    } catch {
+      // fall-through to main default
     }
   }
   return mainPath;

@@ -316,6 +316,17 @@ async function runTrunkBash(data, projectDir) {
 }
 
 
+function collectNonExemptRelPaths(filePaths, projectDir, policy) {
+  const nonExempt = [];
+  for (const filePath of filePaths) {
+    const relPath = relative(projectDir, filePath).replace(/\\/g, '/');
+    if (relPath.startsWith('..') || isWorktreeRelPath(relPath)) continue;
+    if (classifyTier(relPath, policy) === 1) continue;
+    nonExempt.push(relPath);
+  }
+  return nonExempt;
+}
+
 /**
  * Orchestrator compatible entry point.
  */
@@ -329,35 +340,29 @@ export async function run(data) {
     }
 
     const projectDir = resolveProjectDir(data);
-    const branch = queryBranch(projectDir); // short budget — rationale at queryBranch
-
-    const policy = safeReadJson(
-      join(projectDir, '.claude/config/worktree-policy.json'),
-      null
-    );
+    const policy = safeReadJson(join(projectDir, '.claude/config/worktree-policy.json'), null);
     if (!isPolicyUsable(policy)) return HookOutput.passthrough();
 
+    // Relative paths (Codex apply_patch allows only these) are relative to the session cwd, which may
+    // be a worktree; projectDir is the trunk root (resolveProjectDir strips `/.worktrees/...`).
+    const filePaths = extractFilePaths(toolName, data.tool_input, data.cwd || projectDir);
+    if (filePaths.length === 0) return HookOutput.passthrough();
+
+    // Check path-based exemptions (.worktrees/**, outside project root, Tier 1) before querying branch.
+    const nonExemptRelPaths = collectNonExemptRelPaths(filePaths, projectDir, policy);
+    if (nonExemptRelPaths.length === 0) return HookOutput.passthrough();
+
+    const branch = queryBranch(projectDir); // short budget — rationale at queryBranch
     // Non-protected / escape-hatch branches pass; unresolved branch falls through (fail-closed).
     if (!shouldEvaluateTiers(branch, policy)) return HookOutput.passthrough();
 
-    const filePaths = extractFilePaths(toolName, data.tool_input, projectDir);
-    if (filePaths.length === 0) return HookOutput.passthrough();
-
-    for (const filePath of filePaths) {
-      const relPath = relative(projectDir, filePath).replace(/\\/g, '/');
-      // Exempt paths outside project root
-      if (relPath.startsWith('..')) continue;
-      // .worktrees/ files are worktrees by definition (not main)
-      if (isWorktreeRelPath(relPath)) continue;
-      const tier = classifyTier(relPath, policy);
-      if (tier === 1) continue;
-      // tier === 3 (tier 2 has been abolished)
-      return HookOutput.deny(
-        buildDenyMessage(relPath, branch || 'unresolved (branch query failed/timed out — fail-closed; retry)'),
-      );
-    }
-
-    return HookOutput.passthrough();
+    // tier === 3 (tier 2 has been abolished)
+    return HookOutput.deny(
+      buildDenyMessage(
+        nonExemptRelPaths[0],
+        branch || 'unresolved (branch query failed/timed out — fail-closed; retry)',
+      ),
+    );
   } catch (_) {
     return HookOutput.passthrough();
   }

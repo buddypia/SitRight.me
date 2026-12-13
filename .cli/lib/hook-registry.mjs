@@ -791,7 +791,7 @@ export const MANAGED_HOOK_REGISTRY = {
           "module": ".cli/hooks/review-answer-ingest.mjs",
           "priority": 10,
           "profile": "standard",
-          "description": "Apply a pasted ```brief2dev-answer v1``` block (Loom / decision-cli answer-block) before the AI reads the turn: hash + supersede + conflict checks, pending → answered → consumed via decision-mutator, then inject the interpreted answer as context. Every block failing blocks the prompt with a Korean fix; partial success injects context and lists the failures. Fail-open with a decision-cli answer fallback hint (PADR-013 Review Packet v2)",
+          "description": "Apply a pasted ```brief2dev-answer v1``` block (Console / decision-cli answer-block) before the AI reads the turn: hash + supersede + conflict checks, pending → answered → consumed via decision-mutator, then inject the interpreted answer as context. Every block failing blocks the prompt with a Korean fix; partial success injects context and lists the failures. Fail-open with a decision-cli answer fallback hint (PADR-013 Review Packet v2)",
           "orchestrated": true,
           "timeout": 5,
           "cliTargets": ["codex"]
