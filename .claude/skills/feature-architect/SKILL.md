@@ -263,10 +263,10 @@ Scan the codebase and record 12 boolean characteristics in `characteristics` of 
 1.5. **Auto-register in domain-map.json**:
 
 - Read `{DOCS_DIR}/domain-map.json` (already created/queried in Step 1.5)
-- Add entry to `features[]`: `{"id": "{NNN}-{kebab-name}", "title": "{Feature Title}", "domain": "{Domain ID confirmed in Step 1.5}", "src_dir": "{FEATURES_DIR}/ directory name (null for non-code features)", "status": "planned"}`
+- Add entry to `features[]`: `{"id": "{NNN}-{kebab-name}", "title": "{Feature Title}", "domain": "{Domain ID confirmed in Step 1.5}", "src_dir": "{FEATURES_DIR}/ directory name (null for non-code features)"}` — no `status`: the feature's state lives only in its CONTEXT.json `quick_resume.current_state`
 - If verdict was `NEW_DOMAIN`, also add `{id, name, responsibility, keywords[], out_of_scope[]}` definition to `domains[]` (Optional: `aliases[]` — add for mapping if the DDD bounded_context name differs from id/name, enabling domain-boundary-coherence BC naming consistency checks)
 - Update `updated_at`. **Idempotency**: Skip if already registered.
-- **Example**: `{"id": "001-user-dashboard", "title": "User Dashboard", "domain": "dashboard", "src_dir": "user-dashboard", "status": "planned"}`
+- **Example**: `{"id": "001-user-dashboard", "title": "User Dashboard", "domain": "dashboard", "src_dir": "user-dashboard"}`
 
 2. **Generate BRIEF.md** (using unified_feature_brief.md template):
    - Generate based on `docs/_templates/unified_feature_brief.md` template
@@ -450,5 +450,5 @@ Requirements:
 ## Maintenance
 
 - **Sources**: brief2dev internals (`.claude/rules/` R-CM/R-PL rules + `.claude/skills/` skill conventions). Refer to text for external references.
-- **Last updated**: 2026-06-11
+- **Last updated**: 2026-11-17
 - **Known limits**: Explicit boundaries for this skill are defined in frontmatter description (`Takes user stories/Why/requirements/tasks as input to gather context and invokes feature-spec-generator to create SPEC.md and Screen documents...`) and body.

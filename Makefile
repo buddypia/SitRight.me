@@ -1,7 +1,8 @@
 
 
+
 # --- brief2dev transplant-bundle (auto-managed targets) ---
-.PHONY: wt.new wt.run q.check
+.PHONY: wt.new wt.run q.check q.features features.map
 
 wt.new:
 	@if [ -z "$(BR)" ]; then \
@@ -23,5 +24,11 @@ q.check:
 	@node scripts/verify-gate.mjs $(if $(FULL),--full) $(if $(BASE),--base $(BASE))
 	@touch .tmp/quality-gate-passed
 	@echo "✅ Quality Gate PASSED"
+
+q.features:
+	@node .claude/scripts/feature-map.mjs check
+
+features.map:
+	@node .claude/scripts/feature-map.mjs view --open
 
 # --- end brief2dev transplant-bundle ---

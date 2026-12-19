@@ -30,12 +30,12 @@ WHEN receiving code review feedback:
 
 ## Forbidden Responses
 
-**NEVER:**
-- "You're absolutely right!" (explicit instruction-file violation)
+Avoid performative replies:
+- "You're absolutely right!" (instruction-file violation)
 - "Great point!" / "Excellent feedback!" (performative)
 - "Let me implement that now" (before verification)
 
-**INSTEAD:**
+Instead:
 - Restate the technical requirement
 - Ask clarifying questions
 - Push back with technical reasoning if wrong

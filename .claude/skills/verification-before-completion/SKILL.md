@@ -12,33 +12,15 @@ description: Use when about to claim work is complete, fixed, or passing, before
 
 ## Overview
 
-**Core principle:** Evidence before claims, always.
+**Core principle:** Ground completion claims in fresh command output from the finished artifact, not assumptions. Verify once after completing the change and report concrete failures directly rather than running redundant double-check rituals.
 
-**Violating the letter of this rule is violating the spirit of this rule.**
+## Completion Contract
 
-## The Iron Law
+Before claiming work is complete, fixed, or passing:
 
-```
-NO COMPLETION CLAIMS WITHOUT FRESH VERIFICATION EVIDENCE
-```
-
-If you haven't run the verification command in this message, you cannot claim it passes.
-
-## The Gate Function
-
-```
-BEFORE claiming any status or expressing satisfaction:
-
-1. IDENTIFY: What command proves this claim?
-2. RUN: Execute the FULL command (fresh, complete)
-3. READ: Full output, check exit code, count failures
-4. VERIFY: Does output confirm the claim?
-   - If NO: State actual status with evidence
-   - If YES: State claim WITH evidence
-5. ONLY THEN: Make the claim
-
-Skip any step = lying, not verifying
-```
+1. Identify the command that proves the claim (test suite, linter, build, repro script).
+2. Run it against the current finished state and inspect the exit code and failure count.
+3. Report the claim with the command and observed output; if anything fails, report the specific failing items instead of declaring success.
 
 ## Common Failures
 
@@ -69,12 +51,12 @@ Skip any step = lying, not verifying
 |--------|---------|
 | "Should work now" | RUN the verification |
 | "I'm confident" | Confidence ≠ evidence |
-| "Just this once" | No exceptions |
+| "Just this once" | Run the command on the finished state |
 | "Linter passed" | Linter ≠ compiler |
-| "Agent said success" | Verify independently |
+| "Agent said success" | Check the diff and test output |
 | "I'm tired" | Exhaustion ≠ excuse |
-| "Partial check is enough" | Partial proves nothing |
-| "Different words so rule doesn't apply" | Spirit over letter |
+| "Partial check is enough" | Partial proves only the subset you ran |
+| "Different words so rule doesn't apply" | Applies to any completion claim |
 
 ## Key Patterns
 
@@ -110,16 +92,8 @@ Skip any step = lying, not verifying
 
 ## When To Apply
 
-**ALWAYS before:**
-- ANY variation of success/completion claims
-- ANY expression of satisfaction
-- ANY positive statement about work state
-- Committing, PR creation, task completion
-- Moving to next task
-- Delegating to agents
+Apply before:
+- Claiming tests pass, a bug is fixed, or a build/gate succeeded
+- Committing, creating a PR, or handing off finished work
 
-**Rule applies to:**
-- Exact phrases
-- Paraphrases and synonyms
-- Implications of success
-- ANY communication suggesting completion/correctness
+Skip redundant re-runs when no files changed since the last full passing run on the same HEAD.

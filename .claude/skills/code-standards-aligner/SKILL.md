@@ -28,7 +28,7 @@ Autonomously refactors recently modified code to align with project-specific cod
 |----------|-------------------|
 | Functional changes / Behavioral modifications | ❌ Iron Law violation — Halt immediately |
 | Untouched legacy code | ❌ — This skill operates strictly on "recently modified code" |
-| Minor inline cleanups (≤ 3 files) | ⚠️ Preference, not a bar — inline review tools are lighter *where they exist* (Claude `/code-review --fix` / Codex `codex review`). When they do not, run this skill: it is the only `skill_review_pass` path this repo ships (`quality-gate-labels.mjs#REPO_REVIEW_ASSETS`), and `pre-quality-gate` is a static gate that does not earn that label. Small change size alone is not a reason to skip this skill. |
+| Minor inline cleanups (≤ 3 files) | ⚠️ Preference, not a bar — inline review tools are lighter *where they exist* (Claude `/code-review --fix` / Codex `codex review`). When they do not, run this skill: it is a hypothesis source this repo ships for every CLI (`quality-gate-labels.mjs#REPO_REVIEW_ASSETS`). No review earns a ship label by itself — `verified` comes only from empirical + formal gates the ship gate re-runs (R-CM-030 Rule 8). Small change size alone is not a reason to skip this skill. |
 | Test suite execution / Build runs | ❌ — Handled by `final-review` |
 | Introducing new abstractions | ❌ — This skill only aligns existing patterns, does not architect new systems |
 

@@ -14,40 +14,24 @@ description: Use when implementing any feature or bugfix, before writing impleme
 
 Write the test first. Watch it fail. Write minimal code to pass.
 
-**Core principle:** If you didn't watch the test fail, you don't know if it tests the right thing.
-
-**Violating the letter of the rules is violating the spirit of the rules.**
+**Core principle:** Watching a test fail before implementing proves the test actually exercises the behavior and catches regressions.
 
 ## When to Use
 
-**Always:**
+Use for:
 - New features
 - Bug fixes
 - Refactoring
 - Behavior changes
 
-**Exceptions (ask your human partner):**
+Skip or adapt (with user agreement) for:
 - Throwaway prototypes
 - Generated code
-- Configuration files
+- Pure configuration or documentation edits
 
-Thinking "skip TDD just this once"? Stop. That's rationalization.
+## Core Discipline
 
-## The Iron Law
-
-```
-NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST
-```
-
-Write code before the test? Delete it. Start over.
-
-**No exceptions:**
-- Don't keep it as "reference"
-- Don't "adapt" it while writing tests
-- Don't look at it
-- Delete means delete
-
-Implement fresh from tests. Period.
+Write a failing test before writing production code so the failure confirms the test is sensitive to the missing behavior. If production code was drafted first during exploration, either remove it and re-derive from the test or temporarily revert the fix to confirm the test fails without it.
 
 ## Red-Green-Refactor
 
@@ -117,7 +101,7 @@ Vague name, tests mock not code
 
 ### Verify RED - Watch It Fail
 
-**MANDATORY. Never skip.**
+Run the new test before implementing so you observe the expected failure:
 
 ```bash
 npm test path/to/test.test.ts
@@ -172,7 +156,7 @@ Don't add features, refactor other code, or "improve" beyond the test.
 
 ### Verify GREEN - Watch It Pass
 
-**MANDATORY.**
+Run the test and project suite after implementing:
 
 ```bash
 npm test path/to/test.test.ts
@@ -233,7 +217,7 @@ When writing or changing any test, read [references/writing-good-tests.md](refer
 | "Tests after achieve same goals (spirit not ritual)" | Tests-after answer "what does this do?"; tests-first answer "what should this do?" Tests written after are biased by the code you already wrote — you verify the cases you remembered, not the ones you'd have discovered. Coverage without proof the tests work. |
 | "Already manually tested" | Manual testing is ad-hoc: no record of what you covered, no way to re-run it when the code changes, easy to forget cases under pressure. "Worked when I tried it" ≠ comprehensive. Automated tests run the same way every time. |
 | "Deleting X hours is wasteful" | Sunk cost fallacy — that time is already spent either way. The real choice: rewrite with TDD (high confidence) vs. keep it and bolt tests on after (low confidence, likely bugs). Keeping code you can't trust is the waste. |
-| "Keep as reference, write tests first" | You'll adapt it. That's testing after. Delete means delete. |
+| "Keep as reference, write tests first" | Adapting pre-written code biases tests toward what you wrote instead of the contract. Prefer deriving from the test or verifying Red by reverting the fix. |
 | "Need to explore first" | Fine. Throw away exploration, start with TDD. |
 | "Test hard = design unclear" | Listen to test. Hard to test = hard to use. |
 | "TDD will slow me down" | TDD IS the pragmatic path: catches bugs before commit, prevents regressions, lets you refactor without fear. "Pragmatic" shortcuts mean debugging in production — slower, not faster. |
@@ -325,11 +309,6 @@ Bug found? Write failing test reproducing it. Follow TDD cycle. Test proves fix 
 
 Never fix bugs without a test.
 
-## Final Rule
+## Final Check
 
-```
-Production code → test exists and failed first
-Otherwise → not TDD
-```
-
-No exceptions without your human partner's permission.
+Production behavior changes should have a test you observed fail before passing (or fail when the fix is reverted). Ask your human partner when an exception is appropriate.

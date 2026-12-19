@@ -27,3 +27,9 @@ you relay it, not summarize it.
 
 Do this only for a whole plan. Nesting a single task's dispatch buys
 nothing and adds a seat.
+
+## Asking the user
+
+Use `AskUserQuestion` for minor ad-hoc confirmations. If it is unavailable (non-interactive or headless run), ask ONE question in chat with lettered choices (A, B, C) and wait for the reply.
+
+For a decision gate (stage review, build-or-not verdict) use the file fallback instead of a chat question: publish the decision packet, let the builder answer in the Console or paste the filled `brief2dev-answer v1` block back, then read or apply that answer. The exact commands are in the pipeline entry skill's entry reference ("Decision gate without a question tool"); they exist in the brief2dev repository only, so skip this where that skill is absent.

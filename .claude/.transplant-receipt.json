@@ -8,9 +8,9 @@
       "bundle_version": "1.7",
       "source": {
         "repo": "brief2dev",
-        "commit": "d0847c0ce20e36d33ea8c475e02a58c6df9aa0ce"
+        "commit": "60ee1c1321bcd989fdb0c5184a0d61a205752dd5"
       },
-      "transplanted_at": "2026-12-13T05:28:41.251Z",
+      "transplanted_at": "2026-12-19T18:48:55.520Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle git-worktree-isolation --target <this-project-root> --json",
       "files": [
         {
@@ -47,7 +47,7 @@
         {
           "path": ".claude/scripts/create-pr/ops.mjs",
           "role": "managed",
-          "sha256": "ecbfafbf410e69c3dad8890b85a7f93805afa0da5089d3b7a2d46e3eb876e330"
+          "sha256": "75bb5ddd3fbedc5e511fbe2e6b6499d83abab0597a1d8fdd89ed1d9124e14393"
         },
         {
           "path": ".claude/scripts/followup-debt-tracker.mjs",
@@ -597,12 +597,12 @@
     },
     "feature-delivery-core": {
       "title": "SPEC Delivery Core (Architect → SPEC → UI Approval → Implementation → Wiring → Status Sync, Excluding Orchestrators)",
-      "bundle_version": "1.2",
+      "bundle_version": "1.3",
       "source": {
         "repo": "brief2dev",
-        "commit": "82fab528b705ba1d92c4775a418f1fbaf3ed0ce3"
+        "commit": "60ee1c1321bcd989fdb0c5184a0d61a205752dd5"
       },
-      "transplanted_at": "2026-10-25T12:29:50.948Z",
+      "transplanted_at": "2026-12-19T19:20:59.813Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle feature-delivery-core --target <this-project-root> --json",
       "files": [
         {
@@ -613,7 +613,7 @@
         {
           "path": ".claude/skills/feature-architect/SKILL.md",
           "role": "managed",
-          "sha256": "0a504c3af504bd9334c03f77ac532846cc7142d6cda40508c212bb4294c52677"
+          "sha256": "b7e303b99b184d2678191900c7ae6f796ff1a4ca6511eca7a64028f2eaf9b2b8"
         },
         {
           "path": ".claude/skills/feature-implementer/MANIFEST.json",
@@ -668,7 +668,7 @@
         {
           "path": ".claude/skills/feature-spec-generator/SKILL.md",
           "role": "managed",
-          "sha256": "f037bb4450c407acc96fd4bcc9cefbcd73e57346f531965fc9b7307f68c18367"
+          "sha256": "0eb5ab092fadd46a836ff7f178764d60a32c8e6f5aa20d13fb08d5bbc403ccbd"
         },
         {
           "path": ".claude/skills/feature-spec-updater/MANIFEST.json",
@@ -703,7 +703,7 @@
         {
           "path": ".claude/skills/feature-status-sync/SKILL.md",
           "role": "managed",
-          "sha256": "60eb5bc53af5f828a0dc7aa487c9f0b21497a2016f891929237aba2a61039eae"
+          "sha256": "9151e65d4871d86aee4089eeaac38656ef49d5fa9a0a207fa6b3cf9834e0a54f"
         },
         {
           "path": ".claude/skills/feature-wiring/MANIFEST.json",
@@ -743,7 +743,7 @@
         {
           "path": ".claude/skills/story-decomposer/SKILL.md",
           "role": "managed",
-          "sha256": "eb66e859defb0b31ee8bdd8888f86a978e62b2b4a898a222cc857de2bf8906a0"
+          "sha256": "1de313e73f635ced8cef9e58eed4cf1535ef8135f8b730e53ee5b0e8ed4d79ae"
         },
         {
           "path": ".claude/skills/ui-approval-gate/MANIFEST.json",
@@ -758,12 +758,12 @@
         {
           "path": ".claude/skills/ui-approval-gate/references/state-management.md",
           "role": "managed",
-          "sha256": "13288888e1ce0c40eebc3c348babb4734b3b7ffa5271ebecc46d1b4e0ef988f5"
+          "sha256": "e5e06b97844ef1516b7434eb1e9978c2ab4c433c676082f754892d2251c8ce3f"
         },
         {
           "path": ".claude/skills/ui-approval-gate/SKILL.md",
           "role": "managed",
-          "sha256": "9cd2daabedecb1ba97696388cd35a2db136a6d5ea4cac0b8a484c6886a7b72cc"
+          "sha256": "3bbb42f5836bbab2487b3479e262679d861cdc39773a7065a8b93311a9a66088"
         },
         {
           "path": "docs/_templates/api_template.md",
@@ -810,9 +810,9 @@
       "bundle_version": "1.1",
       "source": {
         "repo": "brief2dev",
-        "commit": "6b2fec306769a7c6131533c232dc6ef123a2d855"
+        "commit": "60ee1c1321bcd989fdb0c5184a0d61a205752dd5"
       },
-      "transplanted_at": "2026-10-25T10:30:18.410Z",
+      "transplanted_at": "2026-12-19T18:48:56.870Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle quality-gate-core --target <this-project-root> --json",
       "files": [
         {
@@ -823,17 +823,17 @@
         {
           "path": ".claude/skills/code-standards-aligner/SKILL.md",
           "role": "managed",
-          "sha256": "ac85a13a24312c74c0cee00f6c3824149f7cb2d261b350a1ef30ff5cb8b2cf89"
+          "sha256": "52f200f7e6607b90aaa0a3ed2f072727fc596fb5d55b491dcf24a06f6c34370e"
         },
         {
           "path": ".claude/skills/final-review/MANIFEST.json",
           "role": "managed",
-          "sha256": "72882ad978e1353fc15f7c9dbeac95521cbeada60372c826a43cf5fbecc69b2d"
+          "sha256": "61414d2b27293fc12ddcf16e40f05bcc764b1c65d17582d4fd035d1c310e6947"
         },
         {
           "path": ".claude/skills/final-review/references/cross-model-review-format.md",
           "role": "managed",
-          "sha256": "e95e7ca6d2ed90f78235fa1cf0e2c7d0aa7389e800da5582307ee36f38ea28ee"
+          "sha256": "923ab631e1d45c4b5cb1a96ef1e9e87fee934e50b14491c74186f04f204627f9"
         },
         {
           "path": ".claude/skills/final-review/references/cso-security-protocol.md",
@@ -854,6 +854,11 @@
           "path": ".claude/skills/final-review/references/eng-review-cognitive-patterns.md",
           "role": "managed",
           "sha256": "2287b4dd0ea50d5b6cd5048769ca54c485c4fddf782c479d88699033875d9a2a"
+        },
+        {
+          "path": ".claude/skills/final-review/references/engineering-principles.md",
+          "role": "managed",
+          "sha256": "551de604491285a176ea4615ad88efea78bf95586db9039db95319904c3cf4eb"
         },
         {
           "path": ".claude/skills/final-review/references/final-review-protocol-details.md",
@@ -886,14 +891,19 @@
           "sha256": "3c56e0fe5b122ad8a89dac92b2c158b3f8499f03fbefd51a42c71eebc061b182"
         },
         {
+          "path": ".claude/skills/final-review/references/proof-ladder.md",
+          "role": "managed",
+          "sha256": "9d276ce63d9f9c98ef76d28d3e1b37472aff6309fe04b780a81fa04a3206fdb3"
+        },
+        {
           "path": ".claude/skills/final-review/references/santa-adversarial-review-protocol.md",
           "role": "managed",
-          "sha256": "b33e1985bab15549ba749b5f628e6c4bd1322a8927af4d4ae17ab15345aec5d0"
+          "sha256": "e53d0b280cb0ed02c3e476fb08e484d96d452e429b0efa06edce46577eaf49db"
         },
         {
           "path": ".claude/skills/final-review/SKILL.md",
           "role": "managed",
-          "sha256": "e3f508be4b8b635b8975ea5ef968d5bdc67e1db13479f3ba3304cf29f9edfa66"
+          "sha256": "937c9332d605ecf5142325fa331f197fdec253c768b1f38327105739b1ef473f"
         },
         {
           "path": ".claude/skills/pre-quality-gate/MANIFEST.json",
@@ -928,7 +938,7 @@
         {
           "path": ".claude/skills/verification-loop/SKILL.md",
           "role": "managed",
-          "sha256": "7d5b5547a064b4b40fd629227184c1577dd67f924ea37cc1e8bab5d2ebd757b7"
+          "sha256": "e756405b5e7adefd3d6f6a2a8b0b3e949b478084d140d1aa7aff9b7061886248"
         },
         {
           "path": "data/schemas/ci/verification-checkpoint.schema.json",
@@ -992,9 +1002,9 @@
       "bundle_version": "1.1",
       "source": {
         "repo": "brief2dev",
-        "commit": "6b2fec306769a7c6131533c232dc6ef123a2d855"
+        "commit": "60ee1c1321bcd989fdb0c5184a0d61a205752dd5"
       },
-      "transplanted_at": "2026-10-25T10:30:19.642Z",
+      "transplanted_at": "2026-12-19T18:48:57.568Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle debug-fix-pair --target <this-project-root> --json",
       "files": [
         {
@@ -1035,7 +1045,7 @@
         {
           "path": ".claude/skills/bug-fix/SKILL.md",
           "role": "managed",
-          "sha256": "32c0d4fb2d70c4d69a59b7b4f1397985ae814521bcabfd6cb87cfcb10efeb097"
+          "sha256": "348c69cd1fcc316b05a18107f2afd6132b85249efec976801bb82008b6ad8dad"
         },
         {
           "path": ".claude/skills/systematic-debugging/LICENSE.txt",
@@ -1120,20 +1130,25 @@
       "bundle_version": "1.1",
       "source": {
         "repo": "brief2dev",
-        "commit": "98cfd82ae17f232d69756232b2253d2e5d9a3dcc"
+        "commit": "60ee1c1321bcd989fdb0c5184a0d61a205752dd5"
       },
-      "transplanted_at": "2026-10-28T08:42:08.679Z",
+      "transplanted_at": "2026-12-19T18:48:58.463Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle feature-orchestration --target <this-project-root> --json",
       "files": [
         {
           "path": ".claude/scripts/generate-code-ownership-index.mjs",
           "role": "managed",
-          "sha256": "6e9999f5e392e57da1d799ee463900531b6e6ee546b1f3565116372bfd84e737"
+          "sha256": "f39ef7cd602e30e6743bf1e56789d9bd5d627117aac94e51f4197d7fab325ade"
         },
         {
           "path": ".claude/scripts/lib/code-ownership-index.mjs",
           "role": "managed",
-          "sha256": "bd193ea65baf57d50a63e414888750923c8008c87d53c8fb57df541bda8980ab"
+          "sha256": "e73bba62e3130b3075854e7f9d24300d59eb7ae2471b3212bd2f300cf37493e3"
+        },
+        {
+          "path": ".claude/scripts/lib/direct-invocation.mjs",
+          "role": "managed",
+          "sha256": "7842c564f9b4ae909ab2d0e9fdbb6431c37e3128277cef8a4f756a7195f05e95"
         },
         {
           "path": ".claude/skills/engineering-plan-writer/MANIFEST.json",
@@ -1193,7 +1208,7 @@
         {
           "path": ".claude/skills/feature-pilot/references/review-deck-contract.md",
           "role": "managed",
-          "sha256": "f0625717f94054681031c08822ff0966c2540d5fc87dcd924969343027b66018"
+          "sha256": "6aa40060e94a90ab2abd0cd47a248b45240b1f30ea4671c3bd4184a2402c4cc5"
         },
         {
           "path": ".claude/skills/feature-pilot/scripts/validate_spec.py",
@@ -1213,7 +1228,7 @@
         },
         {
           "id": "validate-spec-python-optional",
-          "note": "scripts/validate_spec.py in feature-pilot is an optional wrapper invoking validate.py of python3 + spec-validator skill (excluded from feature-delivery-core due to python jsonschema dependency) via subprocess — if python3/spec-validator is absent in target, only SPEC placeholder validation fails/skips while core loop remains intact. Because it is a script explicitly called by AI per SKILL.md instructions rather than a hook, there is no fail-closed risk (reason for polyglot entry hook prohibition)."
+          "note": "Primary SPEC validation uses Node ESM `.claude/scripts/spec-check.mjs` (transplanted via the `exec-spec` bundle). Legacy `scripts/validate_spec.py` in feature-pilot / `spec-validator` is an optional Python fallback for projects with python3 + jsonschema; if neither `spec-check.mjs` nor python3 is present, SPEC validation skips cleanly while the core delivery loop remains intact."
         },
         {
           "id": "pf-runtime-prereqs",
@@ -1230,9 +1245,9 @@
       "bundle_version": "1.0",
       "source": {
         "repo": "brief2dev",
-        "commit": "4b84f181abe63539e827a704ce38ea026fa42828"
+        "commit": "60ee1c1321bcd989fdb0c5184a0d61a205752dd5"
       },
-      "transplanted_at": "2026-10-30T11:39:05.670Z",
+      "transplanted_at": "2026-12-19T18:48:54.120Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle dev-discipline-workflow --target <this-project-root> --json",
       "files": [
         {
@@ -1283,7 +1298,7 @@
         {
           "path": ".claude/skills/brainstorming/SKILL.md",
           "role": "managed",
-          "sha256": "4b58f6c7e7c055520f171fd003a8d5e748ff7240978767faa164d3f60857dc37"
+          "sha256": "18433fab2dd59719fc9f6b6635c4c7bc9d5b4f1790ebcb130e4e3db588af744b"
         },
         {
           "path": ".claude/skills/dispatching-parallel-agents/LICENSE.txt",
@@ -1303,7 +1318,7 @@
         {
           "path": ".claude/skills/dispatching-parallel-agents/SKILL.md",
           "role": "managed",
-          "sha256": "daf33507f635ed1ca6f6ec3de7dcc0efa48caad027c5baaf7f116ebeb0abeb52"
+          "sha256": "91c6bb8a77173bd9dfe4c280824cb6069d95a9d9a2a2085a0672cc595175475f"
         },
         {
           "path": ".claude/skills/executing-plans/LICENSE.txt",
@@ -1328,7 +1343,7 @@
         {
           "path": ".claude/skills/executing-plans/SKILL.md",
           "role": "managed",
-          "sha256": "6bece63f0596672dce8b0adcdc1865721c3b91a2dda13acde0fc90e49683b99f"
+          "sha256": "5a1e05248e5bb074cb1836829895733d426ee38543984f80d92024dca737a76d"
         },
         {
           "path": ".claude/skills/finishing-a-development-branch/LICENSE.txt",
@@ -1358,7 +1373,7 @@
         {
           "path": ".claude/skills/receiving-code-review/SKILL.md",
           "role": "managed",
-          "sha256": "6fa0e39d46d7db2d44ba02d5808d7562251db0990eab483a94c9fab9a66c2e22"
+          "sha256": "d5194502139f3fbefe32fec579fcfb4eac17dc350cef6a4b09849b1a78bcb461"
         },
         {
           "path": ".claude/skills/requesting-code-review/LICENSE.txt",
@@ -1373,12 +1388,12 @@
         {
           "path": ".claude/skills/requesting-code-review/references/code-reviewer.md",
           "role": "managed",
-          "sha256": "82e370be6b3447523816286195571e4216ba56ba1ad6ad0e87862294c4c78dcb"
+          "sha256": "5728e35732dc396352997b87082787581b148ce10553c8b28d741fe3fa32d1ac"
         },
         {
           "path": ".claude/skills/requesting-code-review/SKILL.md",
           "role": "managed",
-          "sha256": "d16ead7e741ad49f8481c98807eb7a8292432c04a29393eb180337917f52b813"
+          "sha256": "5c7c2b6c3bb247c6bf3062bce859dc0990dc66a58e8d0c57a290db1b3dc80f04"
         },
         {
           "path": ".claude/skills/subagent-driven-development/LICENSE.txt",
@@ -1403,7 +1418,7 @@
         {
           "path": ".claude/skills/subagent-driven-development/references/final-review.md",
           "role": "managed",
-          "sha256": "2653f72a77012961d788d331e8b877909abd4a54526d65adfac81ab97b55627b"
+          "sha256": "e4c4a4e79dea3cf943a9277da2e0c77a31713aa6d744909fdcbf01d5e836683d"
         },
         {
           "path": ".claude/skills/subagent-driven-development/references/fix-loop.md",
@@ -1428,7 +1443,7 @@
         {
           "path": ".claude/skills/subagent-driven-development/references/re-review-prompt.md",
           "role": "managed",
-          "sha256": "0828a5e9cbb12ba49f14621dd8c3953c48c0fc383e75bb5494f055ed0d6d824f"
+          "sha256": "e32f5e4c4c113315e3d96405ac67d3f0bdc8697088a1b5ba839351df7342b964"
         },
         {
           "path": ".claude/skills/subagent-driven-development/references/resuming.md",
@@ -1438,7 +1453,7 @@
         {
           "path": ".claude/skills/subagent-driven-development/references/task-reviewer-prompt.md",
           "role": "managed",
-          "sha256": "bfed55c8f19d0ff6ed57b0fe09127c92890e9311c6c73917129598826bf9ebe8"
+          "sha256": "40e765648704299e92404123084c3b8c08b1d817136ab5197c482ba797aeea95"
         },
         {
           "path": ".claude/skills/subagent-driven-development/scripts/review-package",
@@ -1458,7 +1473,7 @@
         {
           "path": ".claude/skills/subagent-driven-development/SKILL.md",
           "role": "managed",
-          "sha256": "7938ea8feebec0fd88111231c734f05d3cb6e94f7bec546c543dddab84fe99b4"
+          "sha256": "fb744de08d6c451d891b50419b63eaca20f6267fa36855fea89160890f563a2f"
         },
         {
           "path": ".claude/skills/test-driven-development/LICENSE.txt",
@@ -1478,7 +1493,7 @@
         {
           "path": ".claude/skills/test-driven-development/SKILL.md",
           "role": "managed",
-          "sha256": "20e28aa741538fb2fe1fd9fea2d8dd1d491763ad929d322273bf75b0f08659ba"
+          "sha256": "b3366906710b4f2d930175976ed9bbe72a590e0b6ceb651a66a02dd4b16723a9"
         },
         {
           "path": ".claude/skills/using-git-worktrees/LICENSE.txt",
@@ -1493,7 +1508,7 @@
         {
           "path": ".claude/skills/using-git-worktrees/SKILL.md",
           "role": "managed",
-          "sha256": "5443abe8e6b8a51b5ce93bd37180745faf8d87e9955415dfda31a50a4388b980"
+          "sha256": "2ecc71e44f559bdc3324a545e54b919228c8a45d6f14b14b70c5a36179d112aa"
         },
         {
           "path": ".claude/skills/using-skills/LICENSE.txt",
@@ -1508,22 +1523,22 @@
         {
           "path": ".claude/skills/using-skills/references/antigravity-tools.md",
           "role": "managed",
-          "sha256": "4880f6de3da4e32f9659ebe7a72b9e0ebfff04e028c2ed96173f86d0387a04c0"
+          "sha256": "9c93eeb138ff4421c0ec72f82f891f31a32f28a7e9e4a0dfb16e5643940acb4a"
         },
         {
           "path": ".claude/skills/using-skills/references/claude-code-tools.md",
           "role": "managed",
-          "sha256": "ed7e9278cc910f4362265b123d4b4d841d0fa4e2e938faa57339dc4c9113fe27"
+          "sha256": "7d1fd028213e77dfd4177ed52484f1f2f21411ca0101265fa2614e351c023606"
         },
         {
           "path": ".claude/skills/using-skills/references/codex-tools.md",
           "role": "managed",
-          "sha256": "1a38ad9b188c393052f58d95657a1c35ea6aafc8b5a27f198f3922912f70bbe7"
+          "sha256": "5abf856291e8b415818a9825d0794e230fca4ad5424d8be9c6a3fd7d6085ee18"
         },
         {
           "path": ".claude/skills/using-skills/SKILL.md",
           "role": "managed",
-          "sha256": "c537d6ea6f77fc45dfb2fe1cc90f10c4d3c9f6face711a917c0aa0bcc2281706"
+          "sha256": "ae038870703a566590770597fb166ad6394106699e94e570f17a3b890336fc38"
         },
         {
           "path": ".claude/skills/verification-before-completion/LICENSE.txt",
@@ -1538,7 +1553,7 @@
         {
           "path": ".claude/skills/verification-before-completion/SKILL.md",
           "role": "managed",
-          "sha256": "71d8e8272740535251e8b4258418d2718dc03c459e44c3dfdc2eff567ccebcb1"
+          "sha256": "c4b59d4ca11836e308231fe1f98fb4269f9e724f601b92f7e37da24ebca2f3b5"
         },
         {
           "path": ".claude/skills/writing-plans/LICENSE.txt",
@@ -1553,13 +1568,152 @@
         {
           "path": ".claude/skills/writing-plans/SKILL.md",
           "role": "managed",
-          "sha256": "ef4424a754ba00a45f598b76fd68c7bac7e568246b4c2611f9518639be126b15"
+          "sha256": "38bc8020542bd3f495243285972f733c397a217958d7380c69ecf365b533b03f"
         }
       ],
       "target_notes": [
         {
           "id": "in-this-repository-sections",
           "note": "Each skill ends with an \"In This Repository\" section that names the repo entry points it defers to (worktree creation, PLAN.md location, quality gate command, ship command). Adjust that section when the target uses different entry points; the workflow above it is repository-neutral."
+        }
+      ]
+    },
+    "feature-map": {
+      "title": "Feature Map (feature CONTEXT.json → generated index.md views + drift gate + HTML review viewer)",
+      "bundle_version": "2.1",
+      "source": {
+        "repo": "brief2dev",
+        "commit": "60ee1c1321bcd989fdb0c5184a0d61a205752dd5"
+      },
+      "transplanted_at": "2026-12-19T19:20:45.657Z",
+      "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle feature-map --target <this-project-root> --json",
+      "files": [
+        {
+          "path": ".claude/scripts/feature-map.mjs",
+          "role": "managed",
+          "sha256": "04e016e08497bbc2c30134e49d3bb32acc1f26834dfa30380efa5d48141e4000"
+        },
+        {
+          "path": ".claude/scripts/lib/direct-invocation.mjs",
+          "role": "managed",
+          "sha256": "7842c564f9b4ae909ab2d0e9fdbb6431c37e3128277cef8a4f756a7195f05e95"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/checks.mjs",
+          "role": "managed",
+          "sha256": "2c13019ed3393d713e88e20e7f731c619c5292e37755f560302030783a6a3e9d"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/code-map.mjs",
+          "role": "managed",
+          "sha256": "b01ad4cffcbc54ee577ee6da17c20b329ec6ad4c0343db352c8992c21cde9881"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/feature-steps.mjs",
+          "role": "managed",
+          "sha256": "b1cee2bf7e87e168e07cd73d58a2f9ea8c8716b71331c7496a09a40e1ca68c14"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/guide.mjs",
+          "role": "managed",
+          "sha256": "ffd1814998012450bbcc33b4c17ca6d6324beb2ea09713de5d9220975ae3d622"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/journey.mjs",
+          "role": "managed",
+          "sha256": "2a4825c0c0f3d4ff562c53632df98b928736c7e19798e0366418c72273ba0edd"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/model.mjs",
+          "role": "managed",
+          "sha256": "e8f9258812b68ee16985fe607aff6a64795b3f9c9704de1a8c200e5985ec89d3"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/palette.mjs",
+          "role": "managed",
+          "sha256": "dfd8fb4ec0b4d9b1911ab7f48c279e4411451e2f04ccb1b2745bf5124fdaa0ee"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/record.mjs",
+          "role": "managed",
+          "sha256": "9e200d5139b2e6a135e91b02cc4b125bb4f3221f8ab43e8c4a2e8be84bbf6f5e"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/sources.mjs",
+          "role": "managed",
+          "sha256": "0b962f372c7a1ee78177121c0a0aa4cb8b8bb62107b5030c3ceebe1992dea483"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/spec-human.mjs",
+          "role": "managed",
+          "sha256": "f2b97ac0eab06a30ee17803af62a9f90d0a7c0b9a3a4ab0ee6801f667370880b"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/steps.mjs",
+          "role": "managed",
+          "sha256": "23a3df8b86215e4d5ee7a381ac39352ca1dcc4f8c4e5c31e392666058840f4be"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/view-client.mjs",
+          "role": "managed",
+          "sha256": "6e0b670fc43b94c2e8a7796822c8ac3178e7a54d56e806403ba43d6d939bc381"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/view-html.mjs",
+          "role": "managed",
+          "sha256": "51f375840d9e2c04a9a0b179f4cd5bea711e51a6d99e0a9c5bc67d674c22f447"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/view-workorder.mjs",
+          "role": "managed",
+          "sha256": "e8b51906af74249ac8ee0dc9039e6ef5374565fd5a7c22fad004f8913b9d8b4c"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/views-md.mjs",
+          "role": "managed",
+          "sha256": "dc1b03461919f5213ae99b32daf8313d27cbd6d462efdeed81fd18d013c5fdc6"
+        },
+        {
+          "path": ".claude/scripts/lib/feature-map/vocab.mjs",
+          "role": "managed",
+          "sha256": "a01b0d8ddec7f6c1cfba7e592b7b64d131eda642fe2f5662b420ecfd1d9edc2f"
+        },
+        {
+          "path": ".claude/scripts/lib/text-language.mjs",
+          "role": "managed",
+          "sha256": "00da059963d7b22be5d6ae1b81eb251429e1f501a7bab979429b6f3ce1df57dd"
+        }
+      ],
+      "makefile_targets": [
+        {
+          "name": "q.features",
+          "sha256": "32f0b3fc4b9792dcdcabc44062fa44d61365869142cba54c833a7446695fcfb5"
+        },
+        {
+          "name": "features.map",
+          "sha256": "af9cc07c24fb73cf211484ca4bf1f9e4ea87f3225ebcdd4d3195960826f85ee1"
+        }
+      ],
+      "target_notes": [
+        {
+          "id": "feature-map-first-build",
+          "note": "Copy mode runs the transplanted feature-map.mjs build once when views are missing or stale (report.wiring.feature_map), the way docs/index.md is bootstrapped, so q.features does not fail its first run on views nobody generated. CONTEXT.json errors still fail it: the report counts them (report.wiring.feature_map.sourceErrors) and `node .claude/scripts/feature-map.mjs check` lists them. It never overwrites an existing index.md: when a hand-written one differs from the generated view, the build is skipped (reason would_overwrite, paths listed) and q.features fails on that drift until you review the file and run `node .claude/scripts/feature-map.mjs build` yourself. Commit the generated index.md files with the bundle."
+        },
+        {
+          "id": "feature-map-gate-chaining",
+          "note": "q.features is added to the managed Makefile block as a standalone target; it is not chained into q.check or a pre-commit hook automatically, because the target owns its gate order. Add q.features to the target's critical gate (brief2dev runs it inside q.critical) so a stale view or an invalid CONTEXT.json state blocks a commit."
+        },
+        {
+          "id": "feature-map-viewer-output",
+          "note": "`make features.map` (or `node .claude/scripts/feature-map.mjs view [--out <file>] [--open]`) writes the review page to .tmp/feature-map/index.html. It is a build output: keep .tmp/ in .gitignore. The page is one file with no network requests (inline style and script, allowed by a hash-pinned Content-Security-Policy), so it opens from the file system and can be attached to a review as is. It embeds the feature documents it shows — do not publish it where the documents themselves must not be read."
+        },
+        {
+          "id": "feature-map-domain-map-optional",
+          "note": "docs/features/domain-map.json is optional: without it every feature is grouped by its CONTEXT.json domain or left ungrouped, with no error. When present it records domain placement only; a features[].status field is reported as the warning DOMAIN_MAP_STATUS_DEPRECATED because state lives only in CONTEXT.json."
+        },
+        {
+          "id": "feature-map-product-sources-optional",
+          "note": "The builder STEP map reads the feature CONTEXT.json files it always needs, plus product sources only when they exist (docs/brief2dev/project-brief.json, decision-dashboard.json, product-lifecycle.json). A target with none of them gets journey kind none: guide and view still list the feature STEPs (F1-F7) and never invent a product journey. Add the builder-journey bundle when you want the product journey (J1-J9) driven by decide and builder-help."
         }
       ]
     }

@@ -58,7 +58,7 @@ independently testable deliverable.
 
 ## Plan Document Header
 
-**Every plan MUST start with this header:**
+Start every plan with this header so any executor has the goal, constraints, and verification lens up front:
 
 ```markdown
 # [Feature Name] Implementation Plan
@@ -195,8 +195,8 @@ them to review the plan and choose an execution method before implementation.
 
 **"Plan complete and saved to `<plan path>`. Please review the plan. Which execution approach would you prefer?**
 
-- **Subagent-driven** - A fresh subagent implements each task and a fresh reviewer checks it before the next one starts, then a whole-branch review at the end. Most thorough; costs a fresh context per task and per review.
-- **Native** - I implement every task myself in this session, the way this harness runs work, then one fresh reviewer on the most capable model checks the whole branch. Cheapest and fastest; no independent review until the end. Runs well with a mid-tier session model, since the plan carries the design.
+- **Subagent-driven** - Delegates tasks to isolated subagents when parallel disjoint write scopes or context bloat justify separation, verified by automated per-task tests and a consolidated whole-branch review at the end (optional per-task review for high-risk tasks).
+- **Native** - I implement every task myself in this session, the way this harness runs work, then one fresh reviewer on the most capable model checks the whole branch. Cheapest and fastest; preferred default for coupled or moderate-sized plans.
 
 **For this plan I recommend <one of the two>, because <one sentence from the plan: how much the tasks depend on each other's interfaces, how many there are, what a shipped mistake would cost>. Does the plan capture what you want, and which approach should we use?"**
 

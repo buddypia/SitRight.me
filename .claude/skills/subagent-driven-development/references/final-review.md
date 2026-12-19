@@ -14,11 +14,16 @@ requesting-code-review's
 the ledger's deferred-minor and parked lines so it can triage which must be
 fixed before merge.
 
+The reviewer returns executable claims (`empirical`, `mutations`, `formal`)
+with their run results; "Could not reproduce" items are not findings and stay
+out of the verdict. A finding is a failed claim, so the fix wave is done only
+when the claims that failed pass again on re-run.
+
 If the final whole-branch review returns findings, dispatch ONE fix subagent
 with the complete findings list — not one fixer per finding.
 Per-finding fixers each rebuild context and re-run suites; a real
 session's final-review fix wave cost more than all its tasks combined.
-Then run exactly one scoped re-review of the fix wave
+Then run exactly one scoped re-review of the fix wave, which re-runs each failed claim as a regression claim
 (`bash scripts/review-package PLAN_FILE FIX_BASE HEAD` over the fix range,
 [re-review-prompt.md](re-review-prompt.md)).
 Adjudicate any residual findings as in the fix loop's breaker

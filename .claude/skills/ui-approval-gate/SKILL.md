@@ -252,13 +252,20 @@ Chat presentation (pipeline progress + 3-way choice) is preserved. **The Approve
 
 ### Phase 5: Result Processing
 
-Process according to 3-way branching:
+Process according to 3-way branching. `ui_approval` has **one write path**: a review packet through `node .claude/scripts/feature-map.mjs record` — the builder's verdicts from the feature map viewer (copy packet), or a packet you build from the chat answer. Never edit `ui_approval` by hand.
 
-| Outcome | Core Action | CONTEXT.json Update | Next Stage |
-| :--- | :--- | :--- | :--- |
-| **Approve** | Finalize wireframe storage + record history | `ui_approval.status="approved"`, `approved_at`, `revision_count` | feature-pilot Go signal (proceed to implementation) |
-| **Revise** | revision_count < 3 → return to Phase 3 / >= 3 → demand hard decision | Append feedback to `revisions[]` | Re-run Phase 4 |
-| **Reject** | Present explicit fallback routing options and record reason | `status="rejected"`, `rejected_reason`, `current_state="Blocked"` | Route based on user selection:<br>1) `feature-spec-updater`: Fundamental SPEC/FR overhaul<br>2) `design-pilot`: Design system/theme redesign<br>3) Immediate restart: Regenerate wireframes from scratch reflecting feedback |
+| Outcome | Packet item | Next Stage |
+| :--- | :--- | :--- |
+| **Approve** | `{"feature_id":"<id>","verdict":"ok","tier":"T2"}` (T1 auto: `"tier":"T1","note":"auto: <reasons>"`) | feature-pilot Go signal (proceed to implementation) |
+| **Revise** | `{"verdict":"fix","note":"<feedback>"}` — `revision_count` +1; < 3 → return to Phase 3 / ≥ 3 → demand hard decision | Re-run Phase 4 |
+| **Reject** | `{"verdict":"fix","note":"reject: <reason>"}`, then feature-pilot sets `current_state="Blocked"` (state is the pipeline's, not the record's) | Route based on user selection:<br>1) `feature-spec-updater`: Fundamental SPEC/FR overhaul<br>2) `design-pilot`: Design system/theme redesign<br>3) Immediate restart: Regenerate wireframes from scratch reflecting feedback |
+
+```bash
+echo '{"packet":"feature-map-review/v1","items":[{"feature_id":"010-signup","verdict":"ok","tier":"T2"}]}' \
+  | node .claude/scripts/feature-map.mjs record   # --dry-run shows the writes first
+```
+
+A bad item (unknown feature, `fix` without a note, unknown tier) aborts the whole packet with nothing written.
 
 > Detailed processing procedures / Hard decision (after 3 revisions) templates: [review-templates.md](references/review-templates.md), [state-management.md](references/state-management.md)
 
@@ -295,11 +302,12 @@ docs/wireframes/
 
 `ui-approval-gate` adds/updates the `ui_approval` section in `CONTEXT.json` and introduces the `UiApproval` state to the feature-pilot state machine.
 
-**Core Fields** (`ui_approval`):
-- `status`: `pending | in_review | approved | rejected`
-- `wireframe_path`, `svg_paths.{flow,pipeline}` (paths to generated artifacts)
-- `work_type`: `NEW_FEATURE | MODIFY_FEATURE`
-- `revision_count` (≤3), `revisions[]` (feedback history), `approved_at`, `rejected_reason`
+**Core Fields** (`ui_approval`, schema SSOT `docs/_templates/context_schema.json`):
+- `status`: `pending | in_review | approved | rejected | n/a`
+- `approved_at`, `rejected_reason`, `revision_count` (≤3), `last_updated_at`
+- `evidence`: `{recorded_by, note, tier}` — `tier` is who approved (T1 policy / T2 person)
+- `approved_ui_hash`, `approved_screens`, `approved_nav_hash`: null until the screen-blueprint layer computes them
+- Wireframe-era keys are deprecated: kept readable, never written ([state-management.md](references/state-management.md))
 
 **State Machine Transitions**: `SpecDrafting/SpecUpdating → UiApproval → Implementing` (on Approve) / `→ Blocked` (on Reject) / `→ UiApproval` (upon resolving Blocked).
 
@@ -321,11 +329,11 @@ docs/wireframes/
 
 - **Always display pipeline progress diagram first** (clarifying current position)
 - Clearly present generated wireframes to the user
-- **Run Phase 4.0 before every presentation** and record `approved_by` / `risk_tier`
+- **Run Phase 4.0 before every presentation** and carry its tier into the packet item's `tier`
 - **Use the prompt format (T2): "This will be {implemented|modified} as follows. Do you approve?"**
 - Require an explicit choice between Approve / Revise / Reject
 - Accurately track revision count (maximum 3 revisions)
-- Update the `ui_approval` section in `CONTEXT.json`
+- Record the verdict with `node .claude/scripts/feature-map.mjs record` (the only `ui_approval` write path)
 - Clearly convey Approve/Reject outcomes to feature-pilot
 - Produce wireframes conforming to the Terminal Noir design system
 - **Always provide Before/After comparisons during `MODIFY_FEATURE`**
@@ -339,7 +347,7 @@ docs/wireframes/
 - Never request approval without presenting wireframes
 - Never allow revisions exceeding 3 iterations
 - Never halt pipeline without logging rejection reasons
-- Never omit `CONTEXT.json` updates
+- Never omit the `feature-map.mjs record` step, and never hand-edit `ui_approval`
 - Never omit pipeline progress visualization — the user approves against where the feature sits in the pipeline
 - Never omit Before/After comparisons during `MODIFY_FEATURE` — approval of a modification is a judgment on the delta
 - Never skip this gate for any feature — it is the only visual check before code is written

@@ -1,6 +1,6 @@
 ---
 name: brainstorming
-description: "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation)."
+description: "Use when the design of something new is still open - a feature, component or behavior change whose shape the request does not settle, or a non-software plan (a talk, a business, a renovation). Skip it when the request already says what to build."
 ---
 
 # Brainstorming

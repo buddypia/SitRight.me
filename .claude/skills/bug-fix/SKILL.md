@@ -247,10 +247,7 @@ node .claude/scripts/regression-test-lock.mjs unlock <file> --reason "<what was 
 
 **Step 4.2: Verify Blast Radius**
 
-> **CHECKLIST UPDATE RULE (MANDATORY)**:
-> Re-output checklist and update `[ ]` to `[x]` as each item is verified.
-> Confirm all items `[x]` before proceeding to completion report.
-> Proceeding without updating loses audit-trail evidence for this fix — re-output before the completion report.
+Verify these three items before writing the completion report (report any failure directly rather than reprinting checkboxes after each item):
 
 - [ ] Verify behavior of adjacent features touching modified files
 - [ ] Zero new lint/type warnings introduced by fix

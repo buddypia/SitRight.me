@@ -23,7 +23,7 @@ Decomposes functional specifications in `SPEC.md` into granular stories that dev
 
 ---
 
-## EXECUTION PROTOCOL (MANDATORY)
+## EXECUTION PROTOCOL (ESP v2.0)
 
 ### Pre-flight Checklist
 

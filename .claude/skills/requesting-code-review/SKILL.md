@@ -7,24 +7,23 @@ description: Use when completing tasks, implementing major features, or before m
 
 ## In This Repository
 
-- Before shipping, run the repository's final pre-ship review (Go / Conditional Go / No-Go) when `AGENTS.md` lists one among its review or ship skills. Use this skill for per-task reviews during implementation.
+- Before shipping, run the repository's final pre-ship review (Go / Conditional Go / No-Go) when `AGENTS.md` lists one among its review or ship skills. Consolidate routine review into one final whole-branch pass; use mid-flight per-task reviews selectively for high-risk or complex tasks.
 - `REVIEW.md` at the repository root is the review policy reviewers must read.
 
-Dispatch a code reviewer subagent to catch issues before they cascade. The reviewer gets precisely crafted context for evaluation — never your session's history.
+Dispatch a code reviewer subagent on finished deliverables (or high-risk milestones) to get a fresh evaluation without polluting your working context. It returns executable claims (`empirical`, `mutations`, `formal`) and their run results, not opinions; a suspicion it cannot reproduce is reported separately and stays out of the verdict.
 
-**Core principle:** Review early, review often.
+**Core principle:** Consolidate review into a thorough final verification of finished artifacts; escalate to mid-flight reviews only when risk justifies the extra context pass.
 
 ## When to Request Review
 
-**Mandatory:**
-- After each task in subagent-driven development
-- After completing major feature
+**Recommended (high value):**
+- After completing a feature or multi-task plan (one consolidated whole-branch review)
 - Before merge to main
+- On high-risk intermediate tasks (security boundaries, migrations, public contracts) where early drift is costly
 
-**Optional but valuable:**
-- When stuck (fresh perspective)
-- Before refactoring (baseline check)
-- After fixing complex bug
+**Optional:**
+- When stuck and a fresh perspective would unblock root-cause analysis
+- After fixing a subtle or complex bug
 
 ## How to Request
 
@@ -45,10 +44,12 @@ Dispatch a `general-purpose` subagent, filling the template at [references/code-
 - `{HEAD_SHA}` - Ending commit
 
 **3. Act on feedback:**
+- A finding is a failed claim: re-run its command (or surviving mutant) to see it fail before you fix it, and re-run it to see it pass afterwards
 - Fix Critical issues immediately
 - Fix Important issues before proceeding
 - Note Minor issues for later
-- Push back if reviewer is wrong (with reasoning)
+- "Could not reproduce" items are not findings and are not in the verdict; decide whether any deserves a follow-up
+- Push back if a claim is wrong (with a run that shows it passing)
 
 ## Example
 
@@ -67,13 +68,16 @@ HEAD_SHA=$(git rev-parse HEAD)
   HEAD_SHA: 3df7661
 
 [Subagent returns]:
-  Strengths: Clean architecture, real tests
-  Issues:
-    Important: Missing progress indicators
-    Minor: Magic number (100) for reporting interval
-  Assessment: Ready to proceed
+  Verification:
+    [empirical] verifyIndex() flags all 4 issue types -> PASS
+    [mutations] drop the repair guard in repairIndex() -> a test fails -> PASS
+    [empirical] `index --progress` prints "X of Y" -> exit 0, no counter -> FAIL
+  Findings:
+    Important: no progress counter (failing claim above)
+  Could not reproduce: suspected race under parallel runs (20 runs, same output)
+  Assessment: With fixes
 
-You: [Fix progress indicators]
+You: [Fix progress indicator, re-run the failing claim until it passes]
 [Continue to Task 3]
 ```
 
@@ -86,11 +90,10 @@ You: [Fix progress indicators]
 
 ## Red Flags
 
-**Never:**
-- Skip review because "it's simple"
-- Ignore Critical issues
-- Proceed with unfixed Important issues
-- Argue with valid technical feedback
+Avoid:
+- Skipping the final whole-branch review on substantive changes
+- Leaving Critical or Important verified findings unaddressed
+- Pushing back without running the failing claim or citing concrete code/tests
 
 **If reviewer wrong:**
 - Push back with technical reasoning
