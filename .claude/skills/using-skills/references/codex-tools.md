@@ -106,3 +106,9 @@ the user to use the App's native controls:
 
 The agent can still run tests, stage files, and output suggested branch
 names, commit messages, and PR descriptions for the user to copy.
+
+## Asking the user
+
+Codex has no `AskUserQuestion` equivalent confirmed here (UNVERIFIED: the Codex input-request tool name and syntax were not measured; do not assume one). Ask ONE question in chat with lettered choices (A, B, C) and wait for the reply.
+
+For a decision gate (stage review, build-or-not verdict) use the file fallback instead of a chat question: publish the decision packet, let the builder answer in the Console or paste the filled `brief2dev-answer v1` block back, then read or apply that answer. The exact commands are in the pipeline entry skill's entry reference ("Decision gate without a question tool"); they exist in the brief2dev repository only, so skip this where that skill is absent.

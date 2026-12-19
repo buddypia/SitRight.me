@@ -7,13 +7,10 @@
 ### On Approval
 
 ```markdown
-1. Update CONTEXT.json
-   - ui_approval.status → "approved"
-   - ui_approval.approved_at → Current timestamp
-   - ui_approval.approved_by → "user" | "auto" (Phase 4.0 tier)
-   - ui_approval.risk_tier → "T1" | "T2", ui_approval.tier_reasons → decide output reasons[]
-   - ui_approval.revision_count → {count}
-   - Record state transition in history
+1. Record the verdict (feature-map.mjs record, packet item verdict "ok")
+   - ui_approval.status → "approved", approved_at → now
+   - ui_approval.evidence.tier → "T1" (policy auto-approved) | "T2" (person approved)
+   - ui_approval.evidence.note → T1 reasons, or the builder's note
 
 2. Finalize wireframe storage
    - docs/wireframes/feature-<id>-wireframe.md
@@ -31,7 +28,7 @@
 
 2. Collect feedback
    - Solicit specific changes
-   - Record revision comments
+   - Record them: packet item verdict "fix" with the feedback as note (revision_count +1)
 
 3. Regenerate wireframes
    - Apply feedback
@@ -45,10 +42,9 @@
    - Collect rejection reason
    - Record in CONTEXT.json
 
-2. Update CONTEXT.json
-   - ui_approval.status → "rejected"
-   - ui_approval.rejected_reason → {reason}
-   - current_state → "Blocked"
+2. Record and block
+   - Packet item verdict "fix", note "reject: {reason}" → status "rejected", rejected_reason
+   - feature-pilot sets current_state → "Blocked" (pipeline state, not part of the record)
 
 3. Halt pipeline
    - Return No-Go signal to feature-pilot
@@ -57,35 +53,25 @@
 
 ## CONTEXT.json Schema Extension
 
-ui-approval-gate adds/updates the `ui_approval` section in `CONTEXT.json`:
+`ui_approval` is written only by `node .claude/scripts/feature-map.mjs record` (`.claude/scripts/lib/feature-map/record.mjs`); its schema SSOT is `docs/_templates/context_schema.json#properties.ui_approval`. A recorded approval:
 
 ```json
 {
   "ui_approval": {
-    "status": "pending | in_review | approved | rejected",
-    "wireframe_path": "docs/wireframes/feature-xxx-wireframe.md",
-    "svg_paths": {
-      "flow": "docs/wireframes/feature-xxx-flow.svg",
-      "pipeline": "docs/wireframes/feature-xxx-pipeline.svg"
-    },
-    "work_type": "NEW_FEATURE | MODIFY_FEATURE",
-    "revision_count": 0,
-    "revisions": [
-      {
-        "at": "2026-02-14T10:00:00+09:00",
-        "feedback": "Make card layout slightly larger",
-        "applied": true
-      }
-    ],
-    "approved_at": null,
-    "approved_by": "user | auto",
-    "risk_tier": "T1 | T2",
-    "tier_reasons": [{ "code": "in_structure", "detail": "..." }],
+    "status": "approved",
+    "approved_ui_hash": null,
+    "approved_screens": null,
+    "approved_nav_hash": null,
+    "approved_at": "2026-02-14T10:00:00.000Z",
     "rejected_reason": null,
-    "last_updated_at": "2026-02-14T10:00:00+09:00"
+    "revision_count": 1,
+    "last_updated_at": "2026-02-14T10:00:00.000Z",
+    "evidence": { "recorded_by": "feature-map record", "note": "auto: in-structure change", "tier": "T1" }
   }
 }
 ```
+
+Deprecated wireframe-era keys (`wireframe_path`, `svg_paths`, `work_type`, `revisions`, `approved_by`, `risk_tier`, `tier_reasons`) stay readable in old records and are never written.
 
 ### State Definitions
 
@@ -93,7 +79,7 @@ ui-approval-gate adds/updates the `ui_approval` section in `CONTEXT.json`:
 | :---------- | :---------------------------------------------------------- |
 | `pending`   | UI approval stage not yet reached                           |
 | `in_review` | Wireframe generated; awaiting user review                   |
-| `approved`  | Approved — by the user (T2) or automatically (T1, `approved_by: auto`) |
+| `approved`  | Approved — by the user (T2) or automatically (T1, `evidence.tier: "T1"`) |
 | `rejected`  | User rejected; SPEC revision or re-scoping required         |
 
 ## feature-pilot State Machine Integration

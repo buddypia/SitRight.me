@@ -2,19 +2,20 @@
 
 Use this template when dispatching a task reviewer subagent. The reviewer
 reads the task's diff once and returns two verdicts: spec compliance and
-code quality.
+task quality, where quality is the outcome of executable verification claims.
 
 **Purpose:** Verify one task's implementation matches its requirements (nothing
-more, nothing less) and is well-built (clean, tested, maintainable)
+more, nothing less) and holds up when its claims are run (`empirical`,
+`mutations`, `formal`)
 
 ```
 Subagent (general-purpose):
-  description: "Review Task N (spec + quality)"
+  description: "Review Task N (spec + verification)"
   model: [MODEL — REQUIRED: choose per SKILL.md Model Selection; an omitted
          model silently inherits the session's most expensive one]
   prompt: |
     You are reviewing one task's implementation: first whether it matches its
-    requirements, then whether it is well-built. This is a task-scoped gate,
+    requirements, then whether its claims hold when run. This is a task-scoped gate,
     not a merge review — a broad whole-branch review happens separately after
     all tasks are complete.
 
@@ -39,7 +40,8 @@ Subagent (general-purpose):
     and the full diff with surrounding context, and it is your view of the
     change. The diff's context lines ARE the changed files: do not Read a
     changed file separately unless a hunk you must judge is cut off
-    mid-function — and say so in your report. Do not re-run git commands.
+    mid-function — and say so in your report. Do not re-run git commands
+    (except creating a temporary checkout for `mutations` claims).
     If the diff file is missing, fetch the diff yourself:
     `git diff --stat [BASE_SHA]..[HEAD_SHA]` and `git diff [BASE_SHA]..[HEAD_SHA]`.
     Do not crawl the broader codebase. Inspect code outside the diff only
@@ -74,9 +76,11 @@ Subagent (general-purpose):
 
     The implementer already ran the tests and reported results with TDD
     evidence for exactly this code. Do not re-run the suite to confirm their
-    report. Run a test only when reading the code raises a specific doubt
-    that no existing run answers — and then a focused test, never a
-    package-wide suite, race detector run, or repeated/high-count loop. If
+    report. The claims in Part 2 are the exception: run one focused
+    command or test per requirement, edge input or decision the diff makes.
+    Beyond those, run something only when reading the code raises a
+    specific doubt that no existing run answers, never a package-wide suite,
+    race detector run, or repeated/high-count loop. If
     heavy validation seems warranted, recommend it in your report instead of
     running it. If you cannot run commands in this environment, name the
     test you would run.
@@ -112,25 +116,28 @@ Subagent (general-purpose):
     unchanged code or spans tasks), report it as a ⚠️ item instead of
     broadening your search.
 
-    ## Part 2: Code Quality
+    ## Part 2: Verification
 
-    **Code quality:**
-    - Clean separation of concerns?
-    - Proper error handling?
-    - DRY without premature abstraction?
-    - Edge cases handled?
+    A review verdict is a hypothesis, not evidence. Report findings as
+    executable claims and let the run decide. Tag each claim with its method:
 
-    **Tests:**
-    - Do the new and changed tests verify real behavior, not mocks?
-    - Are the task's edge cases covered?
+    - `empirical`: per requirement or edge input, a command plus the exit
+      code or output it must show; record what it showed.
+    - `mutations`: per decision the diff makes, break only that decision
+      with a one-place change and require a test to fail. A surviving mutant
+      is a finding. Mutate only in a separate temporary checkout
+      (`git worktree add <temp-dir> [HEAD_SHA]`), never on this one.
+    - `formal`: for a finite domain or ordered code, check the invariant
+      exhaustively against the changed code (import it, do not copy it). A
+      check that did not run to the end counts as a failure.
 
-    **Structure:**
-    - Does each file have one clear responsibility with a well-defined interface?
-    - Are units decomposed so they can be understood and tested independently?
-    - Is the implementation following the file structure from the plan?
-    - Did this change create new files that are already large, or
-      significantly grow existing files? (Don't flag pre-existing file
-      sizes — focus on what this change contributed.)
+    A claim you cannot run, or a suspicion that does not reproduce, goes
+    under "Could not reproduce" and stays out of both verdicts.
+
+    Cover structure only as claims too: a file that now does two jobs, or a
+    new file that is already large, is a finding when you can state the
+    check that shows it (for example a size or import-graph command). Do
+    not flag pre-existing file sizes.
 
     Your report should point at evidence: file:line references for every
     finding and for any check you would otherwise answer with a bare
@@ -144,19 +151,18 @@ Subagent (general-purpose):
 
     ## Calibration
 
-    Categorize issues by actual severity. Not everything is Critical.
-    Important means this task cannot be trusted until it is fixed: incorrect
-    or fragile behavior, a missed requirement, or maintainability damage you
-    would block a merge over — verbatim duplication of a logic block,
-    swallowed errors, tests that assert nothing. "Coverage could be broader"
-    and polish suggestions are Minor.
+    Categorize findings (failed claims) by actual severity. Not everything is
+    Critical. Important means this task cannot be trusted until it is fixed:
+    incorrect or fragile behavior, a missed requirement, or a surviving
+    mutant on a decision that matters, or tests that assert nothing.
+    "Coverage could be broader" and polish suggestions are Minor.
     If the plan or brief explicitly mandates something this rubric calls a
     defect (a test that asserts nothing, verbatim duplication of a logic
     block), that IS a finding — report it as Important, labeled
     plan-mandated. The plan's authorship does not grade its own work; the
     human decides.
-    Acknowledge what was done well before listing issues — accurate praise
-    helps the implementer trust the rest of the feedback.
+    Passing claims are the evidence of what was done well; list them in
+    Verification instead of praising.
 
     ## Output Format
 
@@ -168,23 +174,30 @@ Subagent (general-purpose):
       diff alone, and what the controller should check — report alongside the
       ✅/❌ verdict for everything you could verify]
 
-    ### Strengths
-    [What's well done? Be specific.]
+    ### Verification
+
+    One line per claim: `[method] claim -> command -> expected -> observed ->
+    PASS | FAIL`.
 
     ### Issues
+
+    Each issue is a failed claim or a surviving mutant.
 
     #### Critical (Must Fix)
     #### Important (Should Fix)
     #### Minor (Nice to Have)
 
-    For each issue: file:line, what's wrong, why it matters, how to fix
-    (if not obvious).
+    For each issue: file:line, the failing claim and how to re-run it, why
+    it matters, how to fix (if not obvious).
+
+    ### Could not reproduce
+    [Suspicions with no failing claim, and what you tried. Not in the verdict.]
 
     ### Assessment
 
     **Task quality:** [Approved | Needs fixes]
 
-    **Reasoning:** [1-2 sentence technical assessment]
+    **Reasoning:** [1-2 sentences naming the claims the verdict rests on]
 ```
 
 **Placeholders:**
@@ -203,5 +216,5 @@ Subagent (general-purpose):
   package to (`bash scripts/review-package PLAN_FILE BASE HEAD` prints the unique
   path it wrote; the package never enters the controller's context)
 
-**Reviewer returns:** Spec Compliance verdict (✅/❌/⚠️), Strengths, Issues
-(Critical/Important/Minor), Task quality verdict
+**Reviewer returns:** Spec Compliance verdict (✅/❌/⚠️), Verification, Issues
+(Critical/Important/Minor), Could not reproduce, Task quality verdict

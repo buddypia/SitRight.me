@@ -147,7 +147,11 @@ const CHECK_LOCAL_BRANCH_SUPERSET = localBranchSupersetCheckEnabled(CFG);
 
 // Active flag stale threshold (30 minutes)
 export const ACTIVE_FLAG_STALE_MS = 30 * 60 * 1000;
-const MERGEABLE_TIMEOUT_MS = 300_000;
+// Env override exists for tests: each poll spawns gh + sleep, and 60 polls on a saturated machine
+// outlast vitest's 30s timeout (2026-12-20, load 107 on 16 cores) though the logic under test needs ~3.
+const MERGEABLE_TIMEOUT_MS = Number(process.env.BRIEF2DEV_MERGEABLE_TIMEOUT_MS) > 0
+  ? Number(process.env.BRIEF2DEV_MERGEABLE_TIMEOUT_MS)
+  : 300_000;
 const MERGEABLE_POLL_MS = 5_000;
 
 // ═ Shell ═
@@ -1615,12 +1619,16 @@ export function detectTransplantTargetsMadeStale(changedFiles, { projectDir = PR
     .map((b) => `transplant target made stale by this merge: ${b.target} [${b.bundle}] (${b.hit.join(', ')}). ${staleTargetRemedy(b)}`);
 }
 
-/** A re-transplant keeps a target's managed-file edits (kept or 3-way merged), so it is the remedy either way. */
+/**
+ * A re-transplant keeps a target's managed-file edits (kept or 3-way merged), so it is the remedy either way.
+ * The remedy is one runnable command, not a procedure: the old `--target <worktree of X>` placeholder left
+ * worktree creation, bundle choice and the commit to whoever read it, and they were skipped (2026-12-20).
+ */
 function staleTargetRemedy(b) {
   const edited = b.locally_modified || [];
   const command =
-    `Re-transplant after user confirmation (writes to that repo, from a worktree there): ` +
-    `node .claude/scripts/transplant-bundle.mjs --bundle ${b.bundle} --target <worktree of ${b.target}>`;
+    `Preview: node .claude/scripts/transplant-sync.mjs --target ${b.target}; after user confirmation add --apply ` +
+    `(re-transplants every stale bundle in a worktree of that repo and commits there; ship it with that repo's flow).`;
   if (!edited.length) return command;
   return (
     `It edited ${edited.length} managed file(s) locally (${edited.slice(0, 3).join(', ')}${edited.length > 3 ? ', ...' : ''}); ` +

@@ -22,7 +22,7 @@ CROSS-MODEL ANALYSIS:
 
 | Agreement Rate | Interpretation | Action |
 | :---: | --- | --- |
-| 80%+ | High consensus -- Both models recognize identical problems | Prioritize agreed findings |
+| 80%+ | High consensus -- Both models recognize identical problems | Rerun agreed findings first (consensus is not proof) |
 | 50-79% | Moderate consensus -- Each model provides distinct perspectives | Review all unique findings |
 | <50% | Low consensus -- Differences in review scope / methodology | Pay special attention to "Only X" findings |
 
@@ -88,7 +88,9 @@ When --strict mode is active:
 
 ## Gate Verdict from Cross-Model Review
 
-Rules reflecting Cross-Model comparison results into the final Gate verdict:
+Rules reflecting Cross-Model comparison results into the final Gate verdict.
+
+**Count only kept findings.** Each model's finding is a hypothesis. Before it enters this table, rerun its command (empirical) or confirm it with the repository's typecheck / lint / schema check (formal); drop what neither reproduces and report the dropped count (`proof-ladder.md` "Findings survive only when run"). A finding no command can reach yet stays as `unproven` and counts at its severity. Agreement between models raises the priority of a check, never its truth: two models can share a false belief.
 
 | Condition | Gate |
 | --- | --- |

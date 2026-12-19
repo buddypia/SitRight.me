@@ -12,11 +12,9 @@ description: Use when facing 2+ independent tasks that can be worked on without 
 
 ## Overview
 
-You delegate tasks to specialized agents with isolated context. By precisely crafting their instructions and context, you ensure they stay focused and succeed at their task. They should never inherit your session's context or history — you construct exactly what they need. This also preserves your own context for coordination work.
+Subagent delegation is **optional and context-driven**, never mandatory. A single agent managing context with skills often outperforms rigid subagent teams on small or coupled work because it avoids duplicate file reads and handoff overhead. Delegate to parallel subagents when you have 2+ genuinely independent tasks with disjoint write scopes (or separate investigations that would otherwise bloat your context or wall-clock time). When you do delegate, give each subagent a focused brief and exact scope rather than your session history.
 
-When you have multiple unrelated failures (different test files, different subsystems, different bugs), investigating them sequentially wastes time. Each investigation is independent and can happen in parallel.
-
-**Core principle:** Dispatch one agent per independent problem domain. Let them work concurrently.
+**Core principle:** Decide how to partition work from each task's context needs — keep coupled or small work in one context; fan out concurrently when domains are truly independent.
 
 ## When to Use
 

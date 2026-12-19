@@ -13,11 +13,11 @@ description: Use when executing implementation plans with independent tasks in t
 - Model and tool names per CLI: `using-skills/references/{claude-code,codex,antigravity}-tools.md`.
 - `scripts/...` paths are relative to this skill's directory; from the repository root they are `.agents/skills/subagent-driven-development/scripts/<name>`.
 
-Execute plan by dispatching a fresh implementer subagent per task, a task review (spec compliance + code quality) after each, and a broad whole-branch review at the end.
+Execute plan tasks using isolated subagents when context separation or parallel write scopes justify delegation, verifying each task with automated tests and consolidating code review into a broad whole-branch review at the end (using per-task review subagents selectively on high-risk tasks rather than as a mandatory step on every task).
 
-**Why subagents:** You delegate tasks to specialized agents with isolated context. By precisely crafting their instructions and context, you ensure they stay focused and succeed at their task. They should never inherit your session's context or history — you construct exactly what they need. This also preserves your own context for coordination work.
+**Why subagents (and when to skip them):** Delegate to an isolated subagent when tasks have disjoint write scopes that benefit from parallelism, or when a task would bloat the main context window. Do not force subagent delegation on small, coupled, or straightforward tasks — a single agent using skills for context management avoids duplicate reads and coordination overhead. When you do dispatch a subagent, craft focused instructions and hand artifacts over as files rather than pasting session history.
 
-**Core principle:** Fresh subagent per task + task review (spec + quality) + broad final review = high quality, fast iteration
+**Core principle:** Delegate when isolation or parallelism pays off + automated per-task verification + one consolidated final whole-branch review (per-task review only for high-risk changes).
 
 **Narration:** between tool calls, narrate at most one short line — the
 ledger and the tool results carry the record.
@@ -59,9 +59,9 @@ digraph when_to_use {
 ```
 
 **vs. Executing Plans (inline):**
-- Fresh subagent per task (no context pollution) instead of one context doing every task
-- Review after each task (spec compliance + code quality) instead of only at the end
-- Costs a fresh context per task and per review; inline costs one context plus one final reviewer
+- Isolated subagent contexts when tasks are large or parallelizable, instead of one context doing every task
+- Automated tests gate each task; consolidated whole-branch review runs once at the end (optional per-task review only for high-risk or irreversible changes)
+- Subagents cost a fresh context per dispatch; prefer inline execution unless isolation or parallelism measurably helps
 - Both run in this session, share the same plan workspace and ledger, and never pause between tasks
 
 ## The Process
@@ -246,7 +246,7 @@ Template: [references/implementer-prompt.md](references/implementer-prompt.md)
 
 Implementer subagents report one of four statuses. Handle each appropriately:
 
-**DONE:** Generate the review package (`bash scripts/review-package PLAN_FILE BASE HEAD`, from this skill's directory — it prints the unique file path it wrote; BASE is the commit you recorded before dispatching the implementer — never `HEAD~1`, which silently drops all but the last commit of a multi-commit task), then dispatch the task reviewer with the printed path.
+**DONE:** Verify the implementer's reported tests and commits against BASE. For routine tasks whose automated tests cover the spec, proceed directly to Step 5 (ledger + next task) and defer review to the consolidated Final Review. For high-risk, security-sensitive, or complex architectural tasks where catching drift early justifies the extra pass, generate the review package (`bash scripts/review-package PLAN_FILE BASE HEAD`, from this skill's directory — BASE is the commit you recorded before dispatching the implementer, not `HEAD~1`) and dispatch a targeted task reviewer.
 
 **Any other status** (DONE_WITH_CONCERNS, NEEDS_CONTEXT, BLOCKED): read
 [references/handling-reports.md](references/handling-reports.md) and follow
@@ -256,13 +256,9 @@ If the implementer asks questions — before starting or mid-task — answer
 clearly and completely, provide additional context if needed, and don't
 rush it into implementation.
 
-### 3. Review the task
+### 3. Optional task review (high-risk tasks only)
 
-Per-task reviews are task-scoped gates. The broad review happens once, at the
-final whole-branch review. Never skip the task review, and never accept a
-report missing either verdict — spec compliance AND task quality are both
-required. Implementer self-review never replaces the task review; both are
-needed.
+Consolidate routine review into the single final whole-branch review: running a full reviewer subagent after every routine task adds review overhead without improving final accuracy when automated tests already verify the task. Use a per-task review only when a task introduces high-risk changes (security boundaries, data migrations, cross-cutting APIs) or when the implementer reports unresolved concerns. When dispatched, require concrete spec + quality findings rather than opinions.
 
 - Hand the reviewer its diff as a file: run this skill's
   `bash scripts/review-package PLAN_FILE BASE HEAD` and pass the reviewer the file path
@@ -286,7 +282,9 @@ needed.
 - Do not add open-ended directives like "check all uses" or "run race tests
   if useful" without a concrete, task-specific reason
 - Do not ask a reviewer to re-run tests the implementer already ran on the
-  same code — the implementer's report carries the test evidence
+  same code — the implementer's report carries the test evidence. The
+  reviewer's own `empirical` / `mutations` / `formal` claims are separate
+  focused runs and are expected
 - Do not pre-judge findings for the reviewer — never instruct a reviewer to
   ignore or not flag a specific issue. If you believe a finding would be a
   false positive, let the reviewer raise it and adjudicate it in the review
@@ -339,6 +337,6 @@ covers the whole-branch review, its single fix wave, and how you finish.
 | "The reviewer will just find something new anyway" | Scoped re-reviews verify fixes; they cannot wander. New findings on untouched code go to the ledger, not the loop. |
 | "This finding is obviously wrong, I'll drop it" | You adjudicate only at the cap, and every ruling is a ledger entry. Silent discards are forbidden. |
 | "The fix was small, skip the re-review" | Unreviewed fixes are how regressions land. Every round ends with a scoped re-review. |
-| "Reviews slow the loop down" | The loop without reviews is just unverified churn. Reviews are the loop's brakes and steering. |
+| "Reviews slow the loop down" | Skipping final review leaves unverified churn; consolidate routine checks into the final whole-branch review and reserve per-task reviews for high-risk tasks. |
 | "Ledger bookkeeping is overhead" | The ledger is what survives compaction. Controllers without one have re-dispatched entire completed task sequences. |
 | "The implementer spawned its own reviewer — free extra assurance" | It's a duplicate seat reviewing the same diff; the task review is the gate. A worker-spawned reviewer is a defect to flag, not rigor. |

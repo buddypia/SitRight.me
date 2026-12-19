@@ -54,7 +54,7 @@ const CODEX_HOOK_EVENTS = new Set([
 
 // 実在しなくてよいスクリプト参照。ui-approval-gate はこの CLI が無ければ明示承認（T2）に落ちる作りで、
 // brief2dev は承認ポリシーを持つプロジェクトにだけこれを配る
-const OPTIONAL_SCRIPT_REFS = new Set(['.claude/scripts/approval-policy.mjs']);
+const OPTIONAL_SCRIPT_REFS = new Set(['.claude/scripts/approval-policy.mjs', '.claude/scripts/spec-check.mjs']);
 
 const SCRIPT_REF = /(?:node|python3?)\s+((?:\.{1,2}\/)?[\w./-]+\.(?:mjs|cjs|js|py|sh))\b/g;
 const PATH_REF = /`((?:docs|scripts|src|tests|\.agents|\.claude|\.codex|\.cli|\.github)\/[^`\s]*)`/g;

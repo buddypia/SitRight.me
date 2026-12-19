@@ -40,7 +40,7 @@ Phase 5: Security     → Scan for vulnerabilities and secret leakage
 Phase 6: Diff         → Summarize scope + detect unintended modifications
 ```
 
-### Claim-Evidence Discipline (gstack Native Merge, MANDATORY)
+### Claim-Evidence Discipline (gstack Native Merge)
 
 Before stating completion claims like "Passed", "Fixed", or "Pre-existing", map them to fresh empirical evidence.
 

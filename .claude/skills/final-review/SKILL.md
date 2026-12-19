@@ -85,6 +85,8 @@ axes alone.
 
 > Axis 1 (Process Trace & Impact) / Axis 2 (Logic & Data Flow) operational details (documented intent vs. actual implementation cross-check): `references/pm-intended-vs-implemented.md`. This table is the SSOT; references provide deep procedural guidance.
 
+> Risky or untrusted diffs: name the one fact safety rests on and report the rung it reached (`references/proof-ladder.md`); in adversarial or multi-model review, drop a defect finding its rerun does not reproduce; one no command can reach yet (a race, a leak) stays, marked `unproven` with its rung. Axis 7–8 findings are judged by argument and stay. Axis 8 findings cite a named principle from `references/engineering-principles.md`.
+
 ## Review Summary
 
 Conclude the report with the following 5-line summary rather than JSON:
@@ -147,6 +149,6 @@ Consult `references/final-review-protocol-details.md` on-demand for full protoco
 
 ## Maintenance
 
-- Sources: Core quality requirements (sequential process trace, logic/bug analysis, test mandate, long-term viability, ROI evaluation)
-- Last updated: 2026-05-11
+- Sources: Core quality requirements (sequential process trace, logic/bug analysis, test mandate, long-term viability, ROI evaluation); proof ladder and principles map rewritten from pstack v0.15.36 (MIT, Copyright (c) 2026 Lauren Tan)
+- Last updated: 2026-10-30
 - Known limits: External systems, real exploit executions, or production traffic assumptions are not confirmed as findings without active verification evidence.

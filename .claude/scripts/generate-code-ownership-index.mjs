@@ -9,6 +9,7 @@ import {
   renderIndexSummary,
   renderQuerySummary,
 } from './lib/code-ownership-index.mjs';
+import { isDirectInvocation } from './lib/direct-invocation.mjs';
 
 const USAGE = `Usage:
   node .claude/scripts/generate-code-ownership-index.mjs generate [--json] [--write] [--out <path>]
@@ -94,7 +95,7 @@ function main(argv = process.argv.slice(2), projectDir = process.cwd()) {
   return 2;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isDirectInvocation(import.meta.url)) {
   process.exitCode = main();
 }
 

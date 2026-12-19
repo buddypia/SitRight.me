@@ -179,6 +179,16 @@
     {
       "file": "references/pm-intended-vs-implemented.md",
       "description": "documented-intent baseline audit (intent documents ↔ code enforcement evidence cross-check) + shipping-artifacts core 5 document suite — reinforces final-review Process Trace/Logic axes"
+    },
+    {
+      "file": "references/proof-ladder.md",
+      "description": "5-rung proof ladder (said → pointed → walked → ran → reproduced), blast-radius search beyond grep, run-proven findings rule and report block for risky or untrusted diffs. Rewritten from pstack blast-radius/interrogate.",
+      "transplant_source": "tp-pstack-20261030"
+    },
+    {
+      "file": "references/engineering-principles.md",
+      "description": "Map of 24 engineering principles to the brief2dev rule or skill that owns each; five without an owner stated in full. Cited by Axis 8 findings. Rewritten from pstack principle-* skills.",
+      "transplant_source": "tp-pstack-20261030"
     }
   ]
 }

@@ -152,6 +152,11 @@ Upon completion, update `CONTEXT.json`:
 - `decisions[]`
 - `history[]`
 - Synchronize `references.related_code` with §0.1 Target Files
+- Emit `@contract:traceability`, `@contract:files`, `@contract:ac`, and `@contract:json-schema` blocks per §8 of `docs/_templates/spec_template.md`
+- **R-CM-028 Executable SPEC Validation (Conditional)**:
+  - Check whether `.claude/scripts/spec-check.mjs` exists in the current workspace (Perspective 1 / brief2dev core or bundle-transplanted repo).
+  - If present, run `node .claude/scripts/spec-check.mjs <spec-path> --json` and fix any contract/invariant/traceability errors before setting `SpecDrafting`.
+  - If absent (default generated P2 project without the executable-spec bundle), fall back to `spec-validator` and manual MVS checklist verification; never assume `.claude/scripts/spec-check.mjs` exists without checking first.
 
 ## Required SPEC Surface
 

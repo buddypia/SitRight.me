@@ -263,6 +263,11 @@ ledger, and say so in your final message: a self-review by the author is
 weaker than a fresh reviewer, and your human partner decides whether that
 is enough before merge.
 
+The reviewer returns executable claims (`empirical`, `mutations`, `formal`)
+with their run results. A finding is a failed claim: re-run it yourself to
+see it fail. A suspicion under "Could not reproduce" is not a finding and is
+outside the verdict; look at it, but do not fix it without a failing claim.
+
 Sort the findings before you act on any of them. The reviewer's severity
 labels are advice; the gate is yours. Its "Declined to judge" list is
 yours too: every line there is a ruling you make and ledger, exactly like
@@ -283,10 +288,12 @@ because the spec was silent has graded the spec, not the effect. Then:
 Fix the Critical and Important findings yourself — you are the
 implementer here — in ONE pass. Each fix is verified by TDD, not by a
 second reviewer: write the test that reproduces the finding, watch it
-fail, make it pass, then run the whole suite. Record each in the ledger as
+fail, make it pass, then run the whole suite and re-run the finding's
+claim until it passes. Record each in the ledger as
 `Final: fixed <finding> — <test name> RED→GREEN, suite <N>/<N>`. A fix
 without a test that failed first is not verified; a suite that is not
-green after the pass means the pass is not over. Do not dispatch a
+green, or a failed claim that still fails on re-run, means the pass is not
+over. Do not dispatch a
 re-review: it would re-read a diff whose covering tests already answer
 "addressed" and whose suite run already answers "broke nothing".
 

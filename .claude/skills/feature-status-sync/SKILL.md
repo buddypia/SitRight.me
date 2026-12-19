@@ -20,14 +20,12 @@ CONTEXT.json (SSOT) ← Single Source of Truth
     |
     +--→ Code Verification (File existence & test runs)
     |
-    +--→ Generate index.md (Individual feature view)
+    +--→ feature-map build: every index.md (Phase 6)
     |
-    +--→ domain-map.json Integrity Verification + Sync (Phase 7)
-    |
-    +--→ Top-level index.md Sync (Phase 7)
+    +--→ feature-map check + domain-map.json Integrity (Phase 7)
 ```
 
-> **Important**: `index.md` is NOT an SSOT. It is a **generated view** derived from `CONTEXT.json`.
+> **Important**: `index.md` is NOT an SSOT. It is a **generated view** derived from `CONTEXT.json` by `node .claude/scripts/feature-map.mjs build`; never write it by hand.
 
 ### Problem Definition
 
@@ -41,7 +39,7 @@ CONTEXT.json (SSOT) ← Single Source of Truth
 2. Verify that **target implementation files actively exist**.
 3. Verify that **corresponding test files exist and pass**.
 4. Update `CONTEXT.json` progress metadata.
-5. Regenerate `index.md`.
+5. Regenerate every `index.md` with `feature-map.mjs build`, then confirm with `feature-map.mjs check`.
 
 ## PATH CONTRACT (MANDATORY)
 
@@ -205,54 +203,36 @@ Glob {TESTS_DIR}/features/<feature>/hooks/<file>.test.ts
    - `history[]` += Sync entry
 ```
 
-### Phase 6: Generate index.md
+### Phase 6: Regenerate index.md (feature-map build)
 
-Generate/regenerate `index.md` derived from `CONTEXT.json`:
-
-```markdown
-# {feature_id}: {title}
-
-> **Status**: {status} ({progress.percentage}%)
-
-## Progress Status
-
-| FR | Title | Code | Tests |
-| --- | --- | :---: | :---: |
-| FR-501 | Lesson List | OK | OK |
-| FR-502 | Query Data | OK | -- |
-
-## Related Files
-
-### Components
-
-- {FEATURES_DIR}/lesson/components/LessonListPage.tsx
-
-### Hooks
-
-- {FEATURES_DIR}/lesson/hooks/useLessonSession.ts
-
-...
+```bash
+node .claude/scripts/feature-map.mjs build
 ```
 
-### Phase 7: domain-map.json Integrity Verification + Top-Level index.md Sync
+- Writes the top-level `{DOCS_DIR}/index.md` and every `{DOCS_DIR}/<id>/index.md` from `CONTEXT.json` (+ `domain-map.json` for the Domain column). Output is byte-deterministic, so an unchanged CONTEXT.json produces no diff.
+- `build` exits 0 even when it reports errors; Phase 7 is the gate.
+- Never edit an `index.md` by hand: the next build overwrites it and `check` reports the edit as drift. Change `CONTEXT.json` instead.
 
-> **Purpose**: Guarantees system-wide consistency post-feature index.md regeneration.
+### Phase 7: feature-map check + domain-map.json Integrity
 
-1. **domain-map.json Integrity Check + Sync**:
+> **Purpose**: Guarantees system-wide consistency after Phase 6.
+
+1. **feature-map check** (the same check `make q.features` runs):
+
+   ```bash
+   node .claude/scripts/feature-map.mjs check          # exit 0 clean, 1 errors or drift, 2 usage
+   node .claude/scripts/feature-map.mjs check --json   # { ok, errors, warnings, drift }
+   ```
+
+   Resolve every error before reporting the sync complete: a missing `quick_resume.current_state` or one outside the vocabulary, an unparsable file, or drift (a committed `index.md` that differs from what `build` would write — run Phase 6 again). Warnings are reported, not blocking.
+
+2. **domain-map.json Integrity**:
    - Read `docs/features/domain-map.json` (Initialize from `docs/_templates/domain_map_template.json` if absent).
    - Verify feature registration in `features[]`. If unregistered, register automatically based on CONTEXT.json `domain` field (handles manually created features). If `domain` is null, prompt user for domain assignment.
    - On mismatch between CONTEXT.json `domain` and `features[].domain`, synchronize using CONTEXT.json as SSOT + emit warning.
-   - Update `features[].status` based on `quick_resume.current_state` (Done → done, Archived → archived, Idle/SpecDrafting → planned, otherwise → in_progress).
+   - Feature state is never copied here: `quick_resume.current_state` in CONTEXT.json is the only state source, and `check` warns when a `features[]` entry still carries the deprecated field.
    - Emit warning if referenced `domain` ID is not declared in `domains[]` (orphan domain).
-
-2. **Top-Level index.md Sync**:
-   - Verify feature entry in `docs/features/index.md` (including Domain column).
-   - If missing, add table row utilizing `domain` from `CONTEXT.json`.
-   - Recompute metrics in the statistics overview section.
-
-3. **Documentation Consistency Verification (Optional)**:
-   - Directly verify coherence across `docs/` artifacts (`CONTEXT.json`, `index.md`, `domain-map.json`).
-   - Emit warning notices upon detecting divergences.
+   - Re-run Phase 6 after a registration change so the Domain column follows.
 
 ## Divergence Report
 
@@ -310,7 +290,7 @@ User: "Sync status for 015-notification-system"
 1. Read docs/features/015-notification-system/CONTEXT.json
 2. Extract and verify code paths
 3. Update CONTEXT.json progress
-4. Regenerate index.md
+4. node .claude/scripts/feature-map.mjs build, then check
 5. Report results to user
 ```
 
@@ -335,8 +315,9 @@ feature-pilot pipeline (NEW_FEATURE / MODIFY_FEATURE)
     Step 4: Implementation Complete
         ↓
     Step 5: Invoke feature-status-sync
-        → Phases 1–6: Sync CONTEXT.json + individual index.md
-        → Phase 7: Sync registry integrity + top-level index.md
+        → Phases 1–5: Sync CONTEXT.json from code + test evidence
+        → Phase 6: feature-map build (every index.md)
+        → Phase 7: feature-map check + domain-map.json integrity
         ↓
     Step 6: Invoke pre-quality-gate → Final Quality Gate
 ```
@@ -400,7 +381,7 @@ When running `priority-analyzer`, **invoking this skill first** is strongly reco
 
 ## Operational Guidelines
 
-- **CONTEXT.json is the SSOT**: `index.md` is a generated artifact; direct manual editing is prohibited.
+- **CONTEXT.json is the SSOT**: `index.md` is generated by `feature-map.mjs build`; direct manual editing is prohibited.
 - **Automated updates require user approval**: Prevents unsolicited modifications.
 - **Inspect Git State**: Run `git status` prior to edits to avoid merge collisions.
 - **Do not modify SPEC documents**: Scope is strictly `CONTEXT.json` and `index.md`.
@@ -420,7 +401,8 @@ Choose one of the following:
 
 ## Resources
 
-This skill requires no external scripts; synchronization operates via native filesystem discovery and editing tools.
+- `node .claude/scripts/feature-map.mjs build|check [--feature <id>] [--json]` — generates and verifies every `index.md` (Phases 6–7). Code existence and test verification (Phases 2–4.5) still use native filesystem and test-runner tools.
+- `node .claude/scripts/feature-map.mjs view [--out <file>] [--open]` — writes the review page for a person (flow by phase, overall progress, each feature's documents rendered in place) to `.tmp/feature-map/index.html`. It reads the same `CONTEXT.json` files and changes no source, so offer it after Phase 7 when the user wants to look over the result; it is not a gate and never replaces `check`.
 
 ## Not For / Boundaries
 
@@ -435,5 +417,5 @@ This skill requires no external scripts; synchronization operates via native fil
 ## Maintenance
 
 - **Sources**: brief2dev internals (`.claude/rules/` R-CM/R-PL rules + `.claude/skills/` conventions).
-- **Last updated**: 2026-06-11
+- **Last updated**: 2026-11-17
 - **Known limits**: Explicit boundaries defined in frontmatter description (`|...`) and skill body.
