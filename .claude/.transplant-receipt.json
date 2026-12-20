@@ -8,9 +8,9 @@
       "bundle_version": "1.7",
       "source": {
         "repo": "brief2dev",
-        "commit": "60ee1c1321bcd989fdb0c5184a0d61a205752dd5"
+        "commit": "da26d1f96dab963d0eb7b785538a306d7464fc32"
       },
-      "transplanted_at": "2026-12-19T18:48:55.520Z",
+      "transplanted_at": "2026-12-20T11:02:29.104Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle git-worktree-isolation --target <this-project-root> --json",
       "files": [
         {
@@ -47,7 +47,7 @@
         {
           "path": ".claude/scripts/create-pr/ops.mjs",
           "role": "managed",
-          "sha256": "75bb5ddd3fbedc5e511fbe2e6b6499d83abab0597a1d8fdd89ed1d9124e14393"
+          "sha256": "7083df949fac23b5ef741f59ea8d1eb35c8093452f7d311da755d9d5254595fc"
         },
         {
           "path": ".claude/scripts/followup-debt-tracker.mjs",
@@ -810,9 +810,9 @@
       "bundle_version": "1.1",
       "source": {
         "repo": "brief2dev",
-        "commit": "60ee1c1321bcd989fdb0c5184a0d61a205752dd5"
+        "commit": "da26d1f96dab963d0eb7b785538a306d7464fc32"
       },
-      "transplanted_at": "2026-12-19T18:48:56.870Z",
+      "transplanted_at": "2026-12-20T11:02:30.650Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle quality-gate-core --target <this-project-root> --json",
       "files": [
         {
@@ -913,7 +913,7 @@
         {
           "path": ".claude/skills/pre-quality-gate/SKILL.md",
           "role": "managed",
-          "sha256": "d3dabd8329a1deb2160d621e78a3ddb89d40a058d58fc5dacf65b24907615da4"
+          "sha256": "1a3dbfa665d4c7008cf79f6446f6dcbecab905990bdbd2dceea31c41ef437cde"
         },
         {
           "path": ".claude/skills/pre-ship-quality-advisor/MANIFEST.json",

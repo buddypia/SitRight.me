@@ -1613,7 +1613,7 @@ export function detectTransplantTargetsMadeStale(changedFiles, { projectDir = PR
   if (!changedFiles || !changedFiles.length || !existsSync(script)) return [];
   const changed = new Set(changedFiles);
   return ((run(script) || {}).targets || [])
-    .flatMap((t) => (t.bundles || []).map((b) => ({ target: t.target, ...b })))
+    .flatMap((t) => (t.bundles || []).map((b) => ({ target: t.target, sync_command: t.sync_command, ...b })))
     .map((b) => ({ ...b, hit: [...(b.changed || []), ...(b.added || [])].filter((f) => changed.has(f)) }))
     .filter((b) => b.stale && b.hit.length)
     .map((b) => `transplant target made stale by this merge: ${b.target} [${b.bundle}] (${b.hit.join(', ')}). ${staleTargetRemedy(b)}`);
@@ -1623,12 +1623,15 @@ export function detectTransplantTargetsMadeStale(changedFiles, { projectDir = PR
  * A re-transplant keeps a target's managed-file edits (kept or 3-way merged), so it is the remedy either way.
  * The remedy is one runnable command, not a procedure: the old `--target <worktree of X>` placeholder left
  * worktree creation, bundle choice and the commit to whoever read it, and they were skipped (2026-12-20).
+ * The command comes from the staleness report (`sync_command`): this file ships to targets, which do not
+ * carry the sync tool, so it must not name the tool's path itself.
  */
 function staleTargetRemedy(b) {
   const edited = b.locally_modified || [];
-  const command =
-    `Preview: node .claude/scripts/transplant-sync.mjs --target ${b.target}; after user confirmation add --apply ` +
-    `(re-transplants every stale bundle in a worktree of that repo and commits there; ship it with that repo's flow).`;
+  const command = b.sync_command
+    ? `Preview: ${b.sync_command}; after user confirmation add --apply ` +
+      `(re-transplants every stale bundle in a worktree of that repo and commits there; ship it with that repo's flow).`
+    : `Re-transplant the stale bundle into a worktree of that repo and ship it with that repo's flow.`;
   if (!edited.length) return command;
   return (
     `It edited ${edited.length} managed file(s) locally (${edited.slice(0, 3).join(', ')}${edited.length > 3 ? ', ...' : ''}); ` +
