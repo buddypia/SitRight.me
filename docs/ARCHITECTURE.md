@@ -17,7 +17,7 @@
 ```mermaid
 graph TD
     subgraph User's Browser
-        A[UI/UX<br>(React/Vue Component)]
+        A[UI/UX<br>(React Component)]
         B{カメラ制御モジュール<br>(WebRTC API)}
         C{AI処理モジュール<br>(MediaPipe for Web)}
         D{姿勢判定ロジック<br>(TypeScript/JS)}
@@ -28,7 +28,7 @@ graph TD
         D -- "判定結果" --> A
     end
 
-    subgraph Hosting/Deployment (e.g., Vercel, Netlify)
+    subgraph Hosting/Deployment (Cloudflare Pages)
         E[静的ファイル<br>(HTML, CSS, JS Bundle)]
     end
 
@@ -44,7 +44,7 @@ graph TD
 | :--- | :--- | :--- |
 | **フロントエンド** | アプリケーションのUI/UX構築と全体制御 | **React (Next.js)**, **TypeScript** |
 | **カメラ制御** | ブラウザでのカメラデバイスへのアクセス | **WebRTC API** (`navigator.mediaDevices.getUserMedia`) |
-| **AI/骨格推定** | 映像からリアルタイムで骨格を推定 | **MediaPipe for Web** (Vision Task) / **TensorFlow.js** |
+| **AI/骨格推定** | 映像からリアルタイムで骨格を推定 | **MediaPipe Tasks Vision** (`@mediapipe/tasks-vision`) |
 | **状態管理** | アプリケーション全体の状態管理 | **Zustand** (React) |
 
 ### 1.4. データフロー (Data Flow)
