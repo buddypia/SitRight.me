@@ -100,7 +100,7 @@ export function withScratchpadLock(name, fn, { scratchpadDir = ensureAgentScratc
   }
   try { return fn({ acquired }); } finally { if (acquired) rmSync(lockDir, { recursive: true, force: true }); }
 }
-const APP_EXACT = new Set(['next.config.js', 'package.json', 'package-lock.json', 'tsconfig.json', 'postcss.config.mjs', 'scripts/copy-mediapipe-wasm.mjs', 'scripts/mediapipe-package.cjs', 'scripts/disable-third-party-telemetry.mjs', 'scripts/postbuild.mjs']);
+const APP_EXACT = new Set(['next.config.js', 'package.json', 'package-lock.json', 'tsconfig.json', 'postcss.config.js', 'scripts/copy-mediapipe-wasm.mjs', 'scripts/mediapipe-package.cjs', 'scripts/disable-third-party-telemetry.mjs', 'scripts/postbuild.mjs']);
 const LINT_IGNORE = ['.next/', 'out/', 'node_modules/', 'public/mediapipe/', 'playwright-report/', 'test-results/', '.worktrees/', '.tmp/', '.cache/', '.wrangler/', 'tmp/', '.claude/', '.cli/', '.codex/', 'data/'];
 const isHarness = (p) => /^(?:AGENTS\.md|CLAUDE\.md|(?:docs\/harness|\.claude|\.agents|\.cli|\.codex)\/)/.test(p);
 export const isAppBuildAffecting = (p) => APP_EXACT.has(p) || /^(src|public|functions)\//.test(p);

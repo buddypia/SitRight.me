@@ -43,6 +43,11 @@ describe('verify-gate and shared agent-scratchpad', () => {
   it('classifies changed paths and skips unaffected or cached stages across runs', () => {
     expect(isAppBuildAffecting('src/app/page.tsx')).toBe(true);
     expect(isAppBuildAffecting('docs/ARCHITECTURE.md')).toBe(false);
+    // 実在するビルド設定の名前と一致していること（名前がずれると、その変更の PR は build と e2e を飛ばしてしまう）
+    for (const config of ['next.config.js', 'postcss.config.js', 'tsconfig.json']) {
+      expect(existsSync(path.resolve(process.cwd(), config))).toBe(true);
+      expect(isAppBuildAffecting(config)).toBe(true);
+    }
     expect(isE2eAffecting('tests/e2e/posture.spec.ts')).toBe(true);
     expect(isLintAffecting('src/utils/pose.ts')).toBe(true);
     expect(isHarnessAffecting('AGENTS.md')).toBe(true);
