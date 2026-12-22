@@ -461,7 +461,7 @@ describe('telemetry', () => {
       );
       expect(postbuildSrc).toContain('https://static.cloudflareinsights.com');
       expect(postbuildSrc).toContain('https://cloudflareinsights.com');
-      expect(postbuildSrc).toContain('/mediapipe/*');
+      expect(postbuildSrc).toContain('/mediapipe/wasm/*');
       expect(postbuildSrc).toContain('/avatars/*');
       expect(postbuildSrc).toContain(
         'Cache-Control: public, max-age=31536000, immutable'

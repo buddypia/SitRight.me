@@ -79,7 +79,7 @@ npm run build        # static export to out/ (with _headers)
 npm run preview      # serve out/ with Cloudflare Pages locally (http://localhost:3011)
 ```
 
-- The MediaPipe wasm files are copied from `node_modules` into `public/mediapipe/wasm` before `dev` and `build`. The models live in `public/mediapipe/models`.
+- The MediaPipe wasm files are copied from `node_modules` into `public/mediapipe/wasm/<version>` before `dev` and `build`. The models live in `public/mediapipe/models`.
 - `/lab?f=6&p=10&s=20` shows the 3D scene on its own (development only).
 - To use a recorded video instead of the camera, generate one with `tests/e2e/fixtures/generate.sh` and open `/?source=/dev/posture.mp4` on the dev server (development only).
 - E2E: run `tests/e2e/fixtures/generate.sh`, then `npm run test:e2e`. Playwright builds the app and starts Chromium with a fake camera.

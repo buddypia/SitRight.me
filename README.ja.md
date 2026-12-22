@@ -77,7 +77,7 @@ npm run build        # out/ に静的書き出し（_headers つき）
 npm run preview      # out/ を Cloudflare Pages の環境で配信（http://localhost:3011）
 ```
 
-- MediaPipe の wasm は `dev`・`build` の前に `node_modules` から `public/mediapipe/wasm` へコピーされます。モデルは `public/mediapipe/models` にあります。
+- MediaPipe の wasm は `dev`・`build` の前に `node_modules` から `public/mediapipe/wasm/<version>` へコピーされます。モデルは `public/mediapipe/models` にあります。
 - `/lab?f=6&p=10&s=20` で 3D シーンを単体確認できます（開発時のみ）
 - 録画した映像で通し確認する場合は `tests/e2e/fixtures/generate.sh` で動画を作り、
   開発サーバーで `/?source=/dev/posture.mp4` を開くとカメラの代わりに使われます（開発時のみ）
