@@ -66,7 +66,7 @@ src/
 
 ## 개발
 
-Node.js 22가 필요합니다.
+Node.js 24(LTS)가 필요합니다.
 
 ```bash
 npm install
