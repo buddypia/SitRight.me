@@ -24,7 +24,7 @@ import path from 'node:path';
 const PATCHES = [
   {
     name: 'remote ODML logging URL',
-    from: /https:\/\/odml\.pa\.googleapis\.com\/v1\/log/g,
+    from: 'https://odml.pa.googleapis.com/v1/log',
     to: '',
     done: /\.send\(\{url:"",/,
   },
@@ -46,7 +46,7 @@ const PATCHES = [
 export function patchBundle(content, label = 'bundle') {
   let patched = content;
   for (const { name, from, to, done } of PATCHES) {
-    const next = patched.replace(from, to);
+    const next = patched.replaceAll(from, to);
     if (next === patched && !done.test(patched)) {
       throw new Error(
         `[telemetry] ${label}: could not find the ${name}. @mediapipe/tasks-vision has changed; ` +
