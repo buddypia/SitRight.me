@@ -137,7 +137,7 @@
     },
     {
       "file": "references/no-go-routing.md",
-      "description": "No-Go / Conditional Go handling protocol. Blocker → Routing skill matrix (bug-fix / code-standards-aligner / feature-implementer / feature-spec-updater, etc. — Claude Code environment uses /code-review --fix built-in), Generation-Verification Loop, 3-Strike Escalation (R-CM-017 Rule 3.1 Stagnation 4 patterns + persona recommendations). SSOT for POF-007 format."
+      "description": "No-Go / Conditional Go handling protocol. Blocker → Routing skill matrix (bug-fix / code-standards-aligner / feature-implementer / feature-pilot, etc. — Claude Code environment uses /code-review --fix built-in), Generation-Verification Loop, 3-Strike Escalation (R-CM-017 Rule 3.1 Stagnation 4 patterns + persona recommendations). SSOT for POF-007 format."
     },
     {
       "file": "references/de-sloppify-protocol.md",

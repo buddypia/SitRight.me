@@ -217,8 +217,8 @@ Present execution plan based on the classified work type:
 | Step | Status | Skill/Action | Description |
 | :--: | :--: | ------------------------- | ------------------------------------------------------- |
 | 0 | --- | `/research-pilot` | Product Discovery (Conditional: on research/feasibility keywords) |
-| 1 | --- | `/feature-architect` | Create CONTEXT.json |
-| 2 | --- | `/feature-spec-generator` | Generate SPEC.md + Screens |
+| 1 | --- | `feature-architect` (built-in) | Create CONTEXT.json |
+| 2 | --- | `feature-spec-generator` (built-in) | Generate SPEC.md + Screens |
 | 3 | --- | **Readiness Gate** | Go/No-Go verification (Built-in) |
 | 4 | --- | Implementation | Implement per SPEC |
 | 5 | --- | Test + Quality Validation | lint + test + architecture check |
@@ -282,10 +282,10 @@ Phase 0.5: Concurrent Context Collection
         +------------------------------------+
         v Context collection complete (Merge parallel results)
 
-Step 1: Invoke feature-architect via Skill tool - Mandatory Gate
+Step 1: Run the built-in feature-architect step - Mandatory Gate
         +------------------------------------+
-        | Use Skill tool:                    |
-        | - skill: "feature-architect"       |
+        | Built-in: SKILL.md                 |
+        | Built-in Document Steps            |
         | - args: (none) -- Standard mode    |
         |                                    |
         | Solely responsible for             |
@@ -294,10 +294,10 @@ Step 1: Invoke feature-architect via Skill tool - Mandatory Gate
         +------------------------------------+
         v CONTEXT.json created (Mandatory)
 
-Step 2: Invoke feature-spec-generator via Skill tool
+Step 2: Run the built-in feature-spec-generator step
         +------------------------------------+
-        | Use Skill tool:                    |
-        | - skill: "feature-spec-generator"  |
+        | Built-in: SKILL.md                 |
+        | Built-in Document Steps            |
         | - args: "<featureID>"              |
         |                                    |
         | Prerequisite: CONTEXT.json required|
@@ -412,10 +412,10 @@ Step 4.6: Invoke pre-quality-gate via Skill tool (QA Cycle)
         +------------------------------------+
         v QA cycle passed
 
-Step 5: Invoke feature-status-sync via Skill tool
+Step 5: Run the built-in feature-status-sync step
         +------------------------------------+
-        | Use Skill tool:                    |
-        | - skill: "feature-status-sync"     |
+        | Built-in: SKILL.md                 |
+        | Built-in Document Steps            |
         | - args: "<featureID>" (optional)   |
         +------------------------------------+
         v Synchronize index.md status
@@ -445,10 +445,10 @@ Step 7: Invoke pre-quality-gate via Skill tool
 **Important**: When an existing SPEC exists, you must run `feature-spec-updater` first. Implementation must never start without updating the SPEC.
 
 ```
-Step 1: Invoke feature-spec-updater via Skill tool
+Step 1: Run the built-in feature-spec-updater step
         +------------------------------------+
-        | Use Skill tool:                    |
-        | - skill: "feature-spec-updater"    |
+        | Built-in: SKILL.md                 |
+        | Built-in Document Steps            |
         | - args: "<featureID>"              |
         +------------------------------------+
         v Load existing SPEC, analyze change scope, output diff
@@ -492,10 +492,10 @@ Step 4.5: Invoke feature-wiring via Skill tool (When needed) - INTEGRATED
         +------------------------------------+
         v Integration complete
 
-Step 5: Invoke feature-status-sync via Skill tool
+Step 5: Run the built-in feature-status-sync step
         +------------------------------------+
-        | Use Skill tool:                    |
-        | - skill: "feature-status-sync"     |
+        | Built-in: SKILL.md                 |
+        | Built-in Document Steps            |
         | - args: "<featureID>"              |
         +------------------------------------+
         v Synchronize index.md status
@@ -597,6 +597,8 @@ The standalone `Readiness Gate` skill has been **integrated** into `feature-pilo
 
 ## Sub-skill Invocation Rules
 
+> `feature-architect`, `feature-spec-generator`, `feature-spec-updater`, and `feature-status-sync` are built-in steps (`SKILL.md` Built-in Document Steps), not Skill tool calls.
+
 > **Option B Principle**: `feature-architect` is a **mandatory gate**. `spec-generator` cannot execute without `CONTEXT.json`.
 
 | Skill | Invocation Condition | Skill Tool args | Role | Mandatory |
@@ -612,7 +614,6 @@ The standalone `Readiness Gate` skill has been **integrated** into `feature-pilo
 | `feature-doctor` | **On CONTEXT.json mismatch/corruption** | (none) | **State Diagnosis + Auto Repair** | Optional |
 | `priority-analyzer` | **After Status Sync** (Optional) | `"<featureID> --apply"` | **Recalculate Priorities** | Optional |
 | `pre-quality-gate` | After priority update | (none) | Final quality validation | Optional |
-| `story-decomposer` | **After SPEC Complete** (Optional) | `"<feature name>"` or `"--format job"` | **Decompose SPEC → User/Job Stories + INVEST Validation** | Optional |
 
 **architect mode**: Always Standard (Full context collection, up to 7 questions).
 
@@ -674,7 +675,7 @@ User: "Create up to the SPEC for now, do implementation later"
 ### DO
 
 - Classify work type upon receiving a request.
-- **Use the Skill tool to call sub-skills** (`feature-architect`, `feature-spec-generator`, `bug-fix`, etc.).
+- **Use the Skill tool to call sub-skills** (`ui-approval-gate`, `feature-wiring`, `bug-fix`, etc.).
 - **Always invoke `ui-approval-gate` after SPEC creation/update** (wireframe creation + mandatory user approval).
 - **Run Readiness Gate directly after UI approval** (no separate skill call).
 - Report results of each step clearly.
@@ -692,7 +693,7 @@ User: "Create up to the SPEC for now, do implementation later"
 
 - Ask the user which skill should be run.
 - Start implementation directly without determining work type.
-- **Execute tasks directly without invoking sub-skills** (e.g., editing SPEC without `feature-spec-updater`, fixing bugs without `bug-fix`).
+- **Execute tasks directly without invoking sub-skills** (e.g., fixing bugs without `bug-fix`).
 - **Proceed to Readiness Gate without UI approval** (skipping `ui-approval-gate` is prohibited).
 - Proceed to implementation without Readiness Gate verification (NEW_FEATURE / MODIFY_FEATURE).
 - Skip intermediate steps.
@@ -744,13 +745,9 @@ User: "Create up to the SPEC for now, do implementation later"
 ### Core Pipeline Skills
 
 - [Readiness Gate Detailed Checklist](references/readiness-gate-protocol.md)
-- [feature-architect Skill](../feature-architect/SKILL.md)
-- [feature-spec-generator Skill](../feature-spec-generator/SKILL.md) - Generate new SPECs
-- [feature-spec-updater Skill](../feature-spec-updater/SKILL.md) - Modify existing SPECs
 - [ui-approval-gate Skill](../ui-approval-gate/SKILL.md) - UI wireframe approval gate
 - [bug-fix Skill](../bug-fix/SKILL.md) - Bug analysis and repair
 - [feature-wiring Skill](../feature-wiring/SKILL.md) - Data integration + navigation linking
-- [feature-status-sync Skill](../feature-status-sync/SKILL.md) - Synchronize index.md status
 
 ### Efficiency and Quality Skills
 

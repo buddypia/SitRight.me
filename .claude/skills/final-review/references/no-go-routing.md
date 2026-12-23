@@ -24,8 +24,8 @@ Classify items from the `Blockers` row of `Review Summary` using the following t
 | Un-rollbackable / Operational Risk (Axis 7) | `bug-fix` or SPEC review then `feature-implementer` | — |
 | Overengineering / Complexity ROI Inefficiency (Axis 8) | `code-standards-aligner` (or Claude Code `/code-review --fix`) for code cleanup, or `code-standards-aligner` for large refactors | R-CM-029 Rule 3 Simplicity |
 | Hack / TODO / FIXME masking symptoms | `bug-fix` (enforce root cause) | `final-review` Auto-Stop condition |
-| SPEC Inconsistency (Axis 1) | `feature-spec-updater` or SPEC re-negotiation | R-PL-001 Rule 4 Cross-reference integrity |
-| Process Trace Incomplete (Axis 1) | `feature-spec-updater` or `feature-architect` | — |
+| SPEC Inconsistency (Axis 1) | `feature-pilot` (SPEC step) or SPEC re-negotiation | R-PL-001 Rule 4 Cross-reference integrity |
+| Process Trace Incomplete (Axis 1) | `feature-pilot` (SPEC or CONTEXT step) | — |
 | Performance / Resource Leak (Axis 5) | `bug-fix` or `code-standards-aligner` (or Claude Code `/code-review --fix`) for simple cases | — |
 
 ### Prohibited Routing Patterns
@@ -74,7 +74,7 @@ Persona definitions: `data/personas/{hacker,architect,simplifier,researcher,cont
 
 | Option | Invocation Target | Applicable Scenario |
 | --- | --- | --- |
-| Re-evaluate SPEC | `feature-spec-updater` | Requirements ambiguous / self-contradictory |
+| Re-evaluate SPEC | `feature-pilot` (SPEC step) | Requirements ambiguous / self-contradictory |
 | Architecture Mutation | `architecture-selector` | Current pattern hit fundamental architectural ceiling |
 | Scope Reduction | `mvp-scoper` | Attempting too many features in a single pass |
 | Builder Mode Isolation (R-CM-016 Rule 8.1) | `archive-and-reset --learning-run` | Seal run as exploratory learning run |

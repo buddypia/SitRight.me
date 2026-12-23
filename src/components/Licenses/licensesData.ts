@@ -91,11 +91,11 @@ export const THIRD_PARTY_PACKAGES: LicenseEntry[] = [
   },
   {
     id: 'original-assets',
-    name: 'Original 3D Characters',
+    name: 'Original Assets',
     license: 'MIT',
     copyright: 'Copyright (c) 2025-2026 buddypia',
     description:
-      'Custom stylized chibi models (public/avatars/{hamu,dino}.glb) created for SitRight.',
+      'Logo, icons and synthesized sounds (public/sounds/*) created for SitRight.',
     category: 'assets',
   },
 ];

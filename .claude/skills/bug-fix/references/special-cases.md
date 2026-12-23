@@ -45,6 +45,6 @@ SPEC Update Required
 
 **Proposal**:
 
-1. Update SPEC: `/feature-spec-updater <feature-id>`
+1. Update SPEC: edit the existing `SPEC.md` (`feature-pilot`, Built-in Document Steps)
 2. Proceed with bug fix afterwards
 ```

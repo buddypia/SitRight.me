@@ -88,7 +88,6 @@ Traceability Rules:
 ### 0.2 State & Architecture (v3.5 Reorganized)
 
 > **v3.5 Change**: Prescriptive Provider list → Principle-based guidelines
-> **Reference**: [spec-sections.md §0.2](../_templates/../.claude/skills/feature-spec-generator/references/spec-sections.md)
 
 #### 0.2.1 Core State (Mandatory)
 
