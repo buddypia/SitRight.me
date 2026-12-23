@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { isConstrainedConnection } from '@/core/connection';
 import { IDEAL_RIG } from '@/core/rig';
 import { getController } from '@/engine/controller';
 import { unlockAudio } from '@/engine/notifier';
@@ -64,10 +65,11 @@ export function Welcome() {
   const [demo, setDemo] = useState<DemoPattern>('ideal');
   const [pinnedDemo, setPinnedDemo] = useState<DemoPattern | null>(null);
 
-  useEffect(
-    () => scheduleEnginePrewarm(() => getController().ensureEngine()),
-    []
-  );
+  // モデルと wasm は 9MB を超える。通信を節約したい環境では先読みせず、開始ボタンの startCamera に任せる
+  useEffect(() => {
+    if (isConstrainedConnection()) return;
+    return scheduleEnginePrewarm(() => getController().ensureEngine());
+  }, []);
 
   const go = (phase: 'setup' | 'monitor') => {
     runWelcomeTransition(phase, {
