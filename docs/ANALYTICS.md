@@ -110,6 +110,13 @@ npm run analytics -- --json
 └─────────┴──────────────┴─────────────────┴────────────┴────────────────┴──────────────┘
 ```
 
+### 姿勢エンジンの起動失敗率の確認 (`npm run check:engine-health`)
+
+直近 7 日間で、姿勢エンジンの起動に失敗した（`error` / `vision_init_failed`）セッションの割合を調べます。失敗が 5 セッション以上あり、かつ全体の 10% を超えると終了コード 1 で終わるため、定期実行すると GitHub の失敗通知で気づけます。
+
+- 必要な環境変数は `CLOUDFLARE_API_TOKEN`（Account Analytics: Read のみ）と `CLOUDFLARE_ACCOUNT_ID` です。
+- 公開リポジトリの Actions ログは誰でも読めるため、件数は出さず割合だけを表示します。内訳は手元で `npm run analytics` を実行して確認します。
+
 ---
 
 ## 4. `cf` CLI と `wrangler` の役割分担（運用SSOT）

@@ -72,7 +72,7 @@ function resolveFromCfProfile() {
   return { token: null, accountId: null, source: null };
 }
 
-async function resolveCredentials() {
+export async function resolveCredentials() {
   const profile = resolveFromCfProfile();
   const token = process.env.CLOUDFLARE_API_TOKEN || process.env.CF_API_TOKEN || profile.token;
   let accountId = process.env.CLOUDFLARE_ACCOUNT_ID || profile.accountId;
@@ -128,7 +128,7 @@ Authentication:
   process.exit(0);
 }
 
-async function queryAnalyticsEngine(token, accountId, dataset, sql) {
+export async function queryAnalyticsEngine(token, accountId, dataset, sql) {
   if (!token || !accountId) return null;
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/analytics_engine/sql`;
   try {
