@@ -2,9 +2,9 @@
 name: engineering-plan-writer
 description: |
   Generates engineering-level bite-sized execution plans from SPEC.md inputs.
-  Executes after feature-spec-generator and before feature-implementer to produce
+  Executes after the feature-pilot SPEC step and before feature-implementer to produce
   SPEC → engineering task decomposition → execution plan deliverables.
-  Unlike story-decomposer (which focuses on user stories), this skill produces implementation-level plans with exact file paths, complete code snippets, and test commands.
+  This skill produces implementation-level plans with exact file paths, complete code snippets, and test commands.
 
   Triggered by requests such as "execution plan", "implementation plan", "engineering plan", "bite-sized tasks", "task breakdown", etc.
 ---
@@ -23,7 +23,6 @@ DRY. YAGNI. TDD. Frequent commits.
 
 | Skill | Role | Deliverable |
 |-------|------|-------------|
-| **story-decomposer** | SPEC → User / Job Stories (Business Level) | Backlog items |
 | **engineering-plan-writer** | SPEC → Engineering Tasks (Implementation Level) | Execution plan documents |
 | **feature-implementer** | Execution Plan → Code (TDD) | Production code |
 
@@ -295,7 +294,7 @@ Post-authoring:
 **Call Chain:**
 
 ```
-feature-architect → feature-spec-generator → engineering-plan-writer → feature-implementer
+feature-pilot (CONTEXT → SPEC) → engineering-plan-writer → feature-implementer
                                                                     ↘ (SDD Mode: parallel lanes or measured context bloat only)
                                                                implementer subagent per lane + Task Reviewer
 ```
@@ -305,7 +304,6 @@ feature-architect → feature-spec-generator → engineering-plan-writer → fea
 - Direct invocation supported.
 
 **Related Skills:**
-- `story-decomposer` — Business-level story decomposition (complementary).
 - `feature-implementer` — Executes the engineering plan (activates SDD mode).
 - `spec-validator` — Validates SPEC completeness.
 
@@ -327,8 +325,8 @@ feature-architect → feature-spec-generator → engineering-plan-writer → fea
 
 ## Not For / Boundaries
 
-- **User Story Decomposition**: Handled by `story-decomposer`. This skill operates strictly at the engineering tier (file/code/test commands).
-- **SPEC Authoring**: Handled by `feature-spec-generator`. This skill transforms SPEC → Execution Plan.
+- **User Story Decomposition**: Out of scope. This skill operates strictly at the engineering tier (file/code/test commands).
+- **SPEC Authoring**: Handled by the SPEC step of `feature-pilot`. This skill transforms SPEC → Execution Plan.
 - **Code Implementation**: Handled by `feature-implementer`. This skill authors plans; execution is strictly separated.
 
 ## Maintenance

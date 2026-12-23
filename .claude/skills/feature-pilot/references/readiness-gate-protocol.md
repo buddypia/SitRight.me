@@ -230,5 +230,5 @@ Begin implementation, following the FR sequence in the SPEC.
 
 ## Next Action
 
-→ **Return to Step 2**: Re-invoke feature-spec-generator to supplement SPEC
+→ **Return to Step 2**: Re-run the SPEC step to supplement SPEC
 ```

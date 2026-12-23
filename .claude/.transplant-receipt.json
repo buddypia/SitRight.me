@@ -606,16 +606,6 @@
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle feature-delivery-core --target <this-project-root> --json",
       "files": [
         {
-          "path": ".claude/skills/feature-architect/MANIFEST.json",
-          "role": "managed",
-          "sha256": "917b3745c7ce58c58062dded71f95a7e67fa451f65f1e7a7679e836dedcda2e5"
-        },
-        {
-          "path": ".claude/skills/feature-architect/SKILL.md",
-          "role": "managed",
-          "sha256": "b7e303b99b184d2678191900c7ae6f796ff1a4ca6511eca7a64028f2eaf9b2b8"
-        },
-        {
           "path": ".claude/skills/feature-implementer/MANIFEST.json",
           "role": "managed",
           "sha256": "8e5c95a78733e8a92f384f385dca14e5644b2851c2f13ad9e018a6b9b0ed190b"
@@ -639,71 +629,6 @@
           "path": ".claude/skills/feature-implementer/SKILL.md",
           "role": "managed",
           "sha256": "e34eb1e91f89d349e3cfd3d5b8cbbd70ebc15901d956cd4f5237c021e78028f3"
-        },
-        {
-          "path": ".claude/skills/feature-spec-generator/MANIFEST.json",
-          "role": "managed",
-          "sha256": "2108d24031377d43ef6cc44381f011af7fa52a077b1a8744880389f119eaf901"
-        },
-        {
-          "path": ".claude/skills/feature-spec-generator/references/error-rescue-map-template.md",
-          "role": "managed",
-          "sha256": "7972fcd0b057288e47e5752b42d8ed9a7181c8c3334247ac89805fe1ff7b5e62"
-        },
-        {
-          "path": ".claude/skills/feature-spec-generator/references/interaction-state-coverage-template.md",
-          "role": "managed",
-          "sha256": "d15b00f04184affe7f581e8ac380d8e288647d73ca830c6a1f58b0724337a918"
-        },
-        {
-          "path": ".claude/skills/feature-spec-generator/references/spec-generation-protocol-details.md",
-          "role": "managed",
-          "sha256": "3496383ced43b81120b8a508f7fdbf383cd43a238e39758e95e92ca51ab20c25"
-        },
-        {
-          "path": ".claude/skills/feature-spec-generator/references/spec-sections.md",
-          "role": "managed",
-          "sha256": "dd76fa70da9ebebc7c0718ccee7fc75e348bef3af22df4d5b1a466364af6a241"
-        },
-        {
-          "path": ".claude/skills/feature-spec-generator/SKILL.md",
-          "role": "managed",
-          "sha256": "0eb5ab092fadd46a836ff7f178764d60a32c8e6f5aa20d13fb08d5bbc403ccbd"
-        },
-        {
-          "path": ".claude/skills/feature-spec-updater/MANIFEST.json",
-          "role": "managed",
-          "sha256": "6b886ce629cb6d753af17fb8ade6a094ed6072bdc3be50b4f3dd7b8c3712c65b"
-        },
-        {
-          "path": ".claude/skills/feature-spec-updater/references/modification-types.md",
-          "role": "managed",
-          "sha256": "a60398f978da5e7ee553683f40b7964a4a1084a733a87ef5c6659abda14d4be5"
-        },
-        {
-          "path": ".claude/skills/feature-spec-updater/references/validation-checklist.md",
-          "role": "managed",
-          "sha256": "74d60d93e5b611b7f3837a8c4526526e3acc9998dff63538c2e25b762f874c4c"
-        },
-        {
-          "path": ".claude/skills/feature-spec-updater/SKILL.md",
-          "role": "managed",
-          "sha256": "49383e53d1b277f0979e51d47a638c91f4cdb87ec9ccc21f020f461b4f71e116"
-        },
-        {
-          "path": ".claude/skills/feature-status-sync/MANIFEST.json",
-          "role": "managed",
-          "sha256": "ed507492516904180e10d2ceb8b4433cb3d6783277e0502c0cb9a633035967e7"
-        },
-        {
-          "path": ".claude/skills/feature-status-sync/references/completion-summary-generation.md",
-          "role": "managed",
-          "sha256": "8bf1327561f77d88691668a374fdddcae8d0c7b50836c70c63feacd0848edb40"
-        },
-        {
-          "path": ".claude/skills/feature-status-sync/SKILL.md",
-          "role": "managed",
-          "sha256": "9151e65d4871d86aee4089eeaac38656ef49d5fa9a0a207fa6b3cf9834e0a54f"
         },
         {
           "path": ".claude/skills/feature-wiring/MANIFEST.json",
@@ -734,16 +659,6 @@
           "path": ".claude/skills/observability-and-instrumentation/SKILL.md",
           "role": "managed",
           "sha256": "3b6444fa3d577284629629dd675b81f279bcc55600c003bf7954e8864f127267"
-        },
-        {
-          "path": ".claude/skills/story-decomposer/MANIFEST.json",
-          "role": "managed",
-          "sha256": "6b38f7db0bfe4325e0cbca008e05af6444d5c1d6c317203c811ae4d724a597e4"
-        },
-        {
-          "path": ".claude/skills/story-decomposer/SKILL.md",
-          "role": "managed",
-          "sha256": "1de313e73f635ced8cef9e58eed4cf1535ef8135f8b730e53ee5b0e8ed4d79ae"
         },
         {
           "path": ".claude/skills/ui-approval-gate/MANIFEST.json",
@@ -963,39 +878,6 @@
           "note": "pre-ship-quality-advisor detects CLI via $CLAUDECODE, recommending /code-review in Claude Code and code-standards-aligner in other CLIs — because the fallback target is included in this bundle, routing resolves internally within the bundle. Mention of /create-pr ship-worktree is a soft trigger description, not a hard dependency (works without git-worktree-isolation bundle)."
         }
       ]
-    },
-    "api-contract-layer": {
-      "title": "API Contract Layer (Contract Codegen + Contract Test)",
-      "bundle_version": "1.0",
-      "source": {
-        "repo": "brief2dev",
-        "commit": "6b2fec306769a7c6131533c232dc6ef123a2d855"
-      },
-      "transplanted_at": "2026-10-25T10:30:19.049Z",
-      "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle api-contract-layer --target <this-project-root> --json",
-      "files": [
-        {
-          "path": ".claude/skills/contract-codegen/MANIFEST.json",
-          "role": "managed",
-          "sha256": "602b0e300d958a9e2ff5e9358dfcdcda8a7084fb95bd92770f741f4f39ca9582"
-        },
-        {
-          "path": ".claude/skills/contract-codegen/SKILL.md",
-          "role": "managed",
-          "sha256": "f927e16245eb571c24d14a6a7993f103f566c637141b745970675e772e37664a"
-        },
-        {
-          "path": ".claude/skills/contract-tester/MANIFEST.json",
-          "role": "managed",
-          "sha256": "98849b80ae90a93e5723003e75cbdab2f49eaffd1e929ad5a64dfb17f0b8df6e"
-        },
-        {
-          "path": ".claude/skills/contract-tester/SKILL.md",
-          "role": "managed",
-          "sha256": "4ca7d5cfa7748053611eb02136153c4e7ea051eead5c1f3a779c99aa08efd597"
-        }
-      ],
-      "target_notes": []
     },
     "debug-fix-pair": {
       "title": "Debug-Fix Pair (Symptom → Hypothesis → Verification Systematic Debugging + Reproduction Test-First Bug Fix)",

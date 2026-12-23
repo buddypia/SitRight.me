@@ -123,8 +123,8 @@ flowchart LR
 
 |     Phase       |  Status  |         Skill          |
 | :-------------: | :------: | :--------------------: |
-|    architect    |   Done   |   feature-architect    |
-|      spec       |   Done   | feature-spec-generator |
+|    architect    |   Done   |     feature-pilot      |
+|      spec       |   Done   |     feature-pilot      |
 | **ui_approval** | **Current** | **ui-approval-gate** |
 | readiness_gate  | Pending  |       (Built-in)       |
 |    implement    | Pending  |  feature-implementer   |
@@ -258,7 +258,7 @@ Process according to 3-way branching. `ui_approval` has **one write path**: a re
 | :--- | :--- | :--- |
 | **Approve** | `{"feature_id":"<id>","verdict":"ok","tier":"T2"}` (T1 auto: `"tier":"T1","note":"auto: <reasons>"`) | feature-pilot Go signal (proceed to implementation) |
 | **Revise** | `{"verdict":"fix","note":"<feedback>"}` — `revision_count` +1; < 3 → return to Phase 3 / ≥ 3 → demand hard decision | Re-run Phase 4 |
-| **Reject** | `{"verdict":"fix","note":"reject: <reason>"}`, then feature-pilot sets `current_state="Blocked"` (state is the pipeline's, not the record's) | Route based on user selection:<br>1) `feature-spec-updater`: Fundamental SPEC/FR overhaul<br>2) `design-pilot`: Design system/theme redesign<br>3) Immediate restart: Regenerate wireframes from scratch reflecting feedback |
+| **Reject** | `{"verdict":"fix","note":"reject: <reason>"}`, then feature-pilot sets `current_state="Blocked"` (state is the pipeline's, not the record's) | Route based on user selection:<br>1) `feature-pilot` SPEC step: Fundamental SPEC/FR overhaul<br>2) `design-pilot`: Design system/theme redesign<br>3) Immediate restart: Regenerate wireframes from scratch reflecting feedback |
 
 ```bash
 echo '{"packet":"feature-map-review/v1","items":[{"feature_id":"010-signup","verdict":"ok","tier":"T2"}]}' \
@@ -380,7 +380,7 @@ docs/wireframes/
 
 - [CLAUDE.md Design System](../../../CLAUDE.md) - Terminal Noir theme definition
 - `feature-pilot` skill - Pipeline integration
-- `feature-spec-generator` skill - Original SPEC generation
+- `feature-pilot` skill - Original SPEC generation
 
 ---
 
@@ -390,7 +390,7 @@ This skill is strictly limited to **UI wireframe generation + user approval gate
 
 | Out of Scope Area                  | Delegation Target                                | Rationale                                              |
 | :--------------------------------- | :----------------------------------------------- | :----------------------------------------------------- |
-| SPEC authoring / FR definition     | `feature-spec-generator`, `feature-spec-updater` | This skill consumes SPEC inputs, it does not author them|
+| SPEC authoring / FR definition     | `feature-pilot`                                  | This skill consumes SPEC inputs, it does not author them|
 | Actual UI code implementation      | `feature-implementer`                            | Wireframe = consensus artifact, code = separate stage  |
 | Design tokens / color systems      | `design-pilot`, `color-palette`                  | Design system definition belongs to design-pilot SSOT   |
 | Frontend polishing / interactions  | `feature-implementer`, `final-review`            | Fine interactions are implementation responsibilities  |

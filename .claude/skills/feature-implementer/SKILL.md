@@ -1,18 +1,18 @@
 ---
 name: feature-implementer
-description: Skill that implements actual code via TDD given SPEC.md and Screen documents as input. Serves as the implementation executor between feature-spec-generator and readiness-gate.
+description: Skill that implements actual code via TDD given SPEC.md and Screen documents as input. Serves as the implementation executor between the feature-pilot SPEC step and readiness-gate.
 ---
 
 # Feature Implementer
 
-`feature-implementer` is the executor that converts implementation contracts created by `feature-spec-generator` into real code and tests. The active document contains only the minimal binding contracts the AI must maintain during work; long templates and detailed examples are read on-demand from `references/implementation-protocol-details.md`.
+`feature-implementer` is the executor that converts implementation contracts created by the `feature-pilot` SPEC step into real code and tests. The active document contains only the minimal binding contracts the AI must maintain during work; long templates and detailed examples are read on-demand from `references/implementation-protocol-details.md`.
 
 ## Role Boundaries
 
 | Skill | Responsibility | Output |
 | --- | --- | --- |
-| `feature-architect` | Establish intent, gather context | `CONTEXT.json` |
-| `feature-spec-generator` | Convert requirements into implementable contracts | `SPEC.md`, `screens/*.md` |
+| `feature-pilot` (CONTEXT step) | Establish intent, gather context | `CONTEXT.json` |
+| `feature-pilot` (SPEC step) | Convert requirements into implementable contracts | `SPEC.md`, `screens/*.md` |
 | `feature-implementer` | Implement SPEC via TDD | `{FEATURES_DIR}/**/*`, `{TESTS_DIR}/**/*.test.*` |
 | `feature-wiring` | Verify exports, routes, and data flow integration | Go/No-Go verdict |
 
@@ -42,7 +42,7 @@ Lock down the context in the following sequence before starting implementation:
 7. If a Task Identity Contract exists in `PLAN.md`, prioritize Current Behavior / Desired Behavior / Out of Scope / Context Authority over file/line directives. If code deviates from planned file directives, update the plan or reject back to caller skill before implementation.
 8. If `PLAN.contract.json` exists, validate with `make q.engineering-plan-contract` first. If missing and `PLAN.md` contains a Failure Modes Registry, reject back to caller skill or augment `PLAN.contract.json` in the same directory, then verify that each Failure Mode is mapped to the test plan (Red phase) without omission.
 
-If any required item among Data Model, State/Hook, Error Handling, Target Files, or AC/EC in the SPEC is incomplete, reject back to `feature-spec-generator` before writing code.
+If any required item among Data Model, State/Hook, Error Handling, Target Files, or AC/EC in the SPEC is incomplete, reject back to the `feature-pilot` SPEC step before writing code.
 
 ## Phase 1: Implementation Plan
 
@@ -86,7 +86,7 @@ Hard Constraints in `CONTEXT.json` must never be bypassed under any circumstance
 
 | Condition | Action |
 | --- | --- |
-| Incomplete SPEC mandatory contract | Reject back to `feature-spec-generator` |
+| Incomplete SPEC mandatory contract | Reject back to the `feature-pilot` SPEC step |
 | Conflict between Hard Constraints and implementation requirement | Stop and report conflict |
 | Modifying Auth, Authorization, Payment, or PII handling | Require user approval or security review |
 | Discrepancy between external API contract and actual code | Report discrepancy and re-verify SPEC/API contract |
@@ -97,7 +97,7 @@ Overengineering Prevention: Do not introduce abstractions or generalizations uns
 
 ## CONTEXT.json Update
 
-Upon starting implementation, update `quick_resume.current_state` to `Implementing`, recording current FR, next actions, and `last_updated_at`. Upon completing each FR, update `progress.fr_completed`, `fr_in_progress`, and related file lists. Upon completing full implementation, set next actions to `feature-wiring` and `feature-status-sync`.
+Upon starting implementation, update `quick_resume.current_state` to `Implementing`, recording current FR, next actions, and `last_updated_at`. Upon completing each FR, update `progress.fr_completed`, `fr_in_progress`, and related file lists. Upon completing full implementation, set next actions to `feature-wiring` and the `feature-pilot` status step.
 
 If interrupted, provide a `status: paused` handoff so subsequent AI sessions can immediately understand the SPEC, CONTEXT, PLAN, and failing verification commands.
 

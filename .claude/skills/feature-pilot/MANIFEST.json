@@ -92,15 +92,10 @@
     "mvp-launcher"
   ],
   "calls": [
-    "feature-architect",
-    "feature-spec-generator",
-    "feature-spec-updater",
     "ui-approval-gate",
     "feature-implementer",
     "engineering-plan-writer",
     "feature-wiring",
-    "feature-status-sync",
-    "story-decomposer",
     "feature-doctor",
     "bug-fix",
     "pre-quality-gate",
@@ -118,15 +113,14 @@
       ],
       "pipeline": [
         "research-pilot (conditional)",
-        "feature-architect",
-        "feature-spec-generator",
-        "story-decomposer (optional)",
+        "feature-architect (built-in)",
+        "feature-spec-generator (built-in)",
         "ui-approval-gate",
         "readiness-gate (built-in)",
         "implementation",
         "feature-wiring",
         "pre-quality-gate",
-        "feature-status-sync",
+        "feature-status-sync (built-in)",
         "priority-analyzer (optional)",
         "pre-quality-gate (final)"
       ]
@@ -138,12 +132,12 @@
         "existing SPEC exists"
       ],
       "pipeline": [
-        "feature-spec-updater",
+        "feature-spec-updater (built-in)",
         "ui-approval-gate",
         "readiness-gate (built-in)",
         "implementation",
         "feature-wiring (conditional)",
-        "feature-status-sync",
+        "feature-status-sync (built-in)",
         "priority-analyzer (optional)",
         "pre-quality-gate (optional)"
       ]
