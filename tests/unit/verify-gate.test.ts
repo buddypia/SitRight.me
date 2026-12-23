@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { classifyChanges, computeFilesFingerprint, ensureAgentScratchpad, getStageVerdict, isAppBuildAffecting, isE2eAffecting, isHarnessAffecting, isLintAffecting, isUnitTestAffecting, recordStageVerdict, resolveCheckoutRoot, resolveMainRepoRoot, runVerifyGate, withScratchpadLock } from '../../scripts/verify-gate.mjs';
+import { classifyChanges, computeFilesFingerprint, ensureAgentScratchpad, getStageVerdict, isAppBuildAffecting, isE2eAffecting, isHarnessAffecting, isLintAffecting, isUnitTestAffecting, recordStageVerdict, resolveCheckoutRoot, resolveCiScope, resolveMainRepoRoot, runVerifyGate, withScratchpadLock } from '../../scripts/verify-gate.mjs';
 import { validateHarness } from '../../scripts/check-agent-harness.mjs';
 
 describe('verify-gate and shared agent-scratchpad', () => {
@@ -40,9 +40,31 @@ describe('verify-gate and shared agent-scratchpad', () => {
     expect(getStageVerdict('build', 'h1', { scratchpadDir })?.status).toBe('pass');
   });
 
+  it('scopes CI for pull requests and for pushes compared with the last green main run', () => {
+    const all = { runBuild: true, runE2e: true, runDeploy: true };
+    const scope = (eventName: string, base: string, files: string[]) =>
+      resolveCiScope({ eventName, base, diffNames: () => files });
+
+    expect(scope('push', 'abc', ['AGENTS.md', '.claude/skills/x/SKILL.md', 'tests/unit/a.test.ts'])).toEqual({ runBuild: false, runE2e: false, runDeploy: false });
+    expect(scope('push', 'abc', ['AGENTS.md', 'src/app/page.tsx'])).toEqual(all);
+    expect(scope('push', 'abc', ['tests/e2e/posture.spec.ts'])).toEqual({ runBuild: false, runE2e: true, runDeploy: false });
+    expect(scope('push', 'abc', ['wrangler.toml'])).toEqual({ runBuild: false, runE2e: false, runDeploy: true });
+    expect(scope('pull_request', '', ['docs/ANALYTICS.md']).runE2e).toBe(false);
+
+    // 比べる相手が無い・取れない・差分が空のときは、飛ばさずに全部回す
+    expect(scope('push', '', ['AGENTS.md'])).toEqual(all);
+    expect(scope('push', 'abc', [])).toEqual(all);
+    expect(resolveCiScope({ eventName: 'push', base: 'gone', diffNames: () => { throw new Error('bad object'); } })).toEqual(all);
+  });
+
   it('classifies changed paths and skips unaffected or cached stages across runs', () => {
     expect(isAppBuildAffecting('src/app/page.tsx')).toBe(true);
     expect(isAppBuildAffecting('docs/ARCHITECTURE.md')).toBe(false);
+    // 実在するビルド設定の名前と一致していること（名前がずれると、その変更の PR は build と e2e を飛ばしてしまう）
+    for (const config of ['next.config.js', 'postcss.config.js', 'tsconfig.json']) {
+      expect(existsSync(path.resolve(process.cwd(), config))).toBe(true);
+      expect(isAppBuildAffecting(config)).toBe(true);
+    }
     expect(isE2eAffecting('tests/e2e/posture.spec.ts')).toBe(true);
     expect(isLintAffecting('src/utils/pose.ts')).toBe(true);
     expect(isHarnessAffecting('AGENTS.md')).toBe(true);

@@ -7,15 +7,10 @@ description: |
 
   Triggered by requests such as "add new feature", "fix bug", "modify feature", "development request", "implement this".
 calls:
-  - feature-architect
-  - feature-spec-generator
-  - feature-spec-updater
   - ui-approval-gate
   - feature-implementer
   - engineering-plan-writer
   - feature-wiring
-  - feature-status-sync
-  - story-decomposer
   - feature-doctor
   - bug-fix
   - pre-quality-gate
@@ -32,12 +27,23 @@ calls:
 ## Core Contract
 
 - **Single Entry Point**: Do not make the user select individual skills. Classify the request and orchestrate the appropriate pipeline directly.
-- **No Direct Bypass**: SPEC creation/update, bug fixes, UI approval, wiring, and status sync must not bypass their dedicated sub-skills.
+- **No Direct Bypass**: Bug fixes, UI approval, and wiring must not bypass their dedicated sub-skills; SPEC creation/update and status sync must not skip their built-in document step.
 - **CONTEXT First**: For new features, `feature-architect` must create `CONTEXT.json` before passing control to `feature-spec-generator`.
 - **Readiness Gate Built-in**: NEW_FEATURE / MODIFY_FEATURE must evaluate Go/No-Go in the built-in Readiness Gate following UI approval.
 - **Worktree Required**: Code changes must be performed in `.worktrees/<branch>`. The PLAN lives at `.worktrees/<branch>/.tmp/worktree-<safeBranch>/PLAN.md` (the path `worktree-plan-path.mjs#resolveWorktreePlanPath` resolves and every gate reads). `worktree-init.mjs` creates it from the template; do **not** write a `PLAN.md` at the worktree root (nothing reads it).
 - **Ownership Index Before Routing**: Before deciding NEW vs MODIFY, execute a derived ownership query to inspect existing feature/file candidates. This index serves as supplementary evidence and does not replace `domain-map.json` or `CONTEXT.json`.
 - **Evidence-Based Completion**: Verify test/quality validation before reporting completion.
+
+## Built-in Document Steps
+
+This repository has no separate skills for the names below. Wherever a skill document names one, it is a step `feature-pilot` performs itself, not a Skill tool call.
+
+| Step | What to do |
+| --- | --- |
+| `feature-architect` | Confirm intent and scope (up to 7 questions), then create `{DOCS_DIR}/<id>/CONTEXT.json` from `docs/_templates/context_template.json` (schema: `context_schema.json`) and register the feature in `{DOCS_DIR}/domain-map.json` |
+| `feature-spec-generator` | Write `SPEC.md` from `docs/_templates/spec_template.md` and, for UI features, `screens/*.md` from `screen_template.md` |
+| `feature-spec-updater` | Edit the FRs and acceptance criteria of the existing SPEC in place and add a change-history row |
+| `feature-status-sync` | Update `progress` and `artifacts` in `CONTEXT.json` from the code, then the status row in `{DOCS_DIR}/index.md` |
 
 ## Path Contract
 

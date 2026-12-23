@@ -11,7 +11,7 @@ updates:
       # typescript-eslint in eslint-config-next does not yet support TS 7+
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
-      # Keep @types/node aligned with Node.js 22 LTS runtime
+      # Majors of @types/node are chosen by hand, together with the Node.js version in package.json engines
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5

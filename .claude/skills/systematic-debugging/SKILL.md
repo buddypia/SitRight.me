@@ -185,7 +185,7 @@ Reference documents in this directory:
 ## Not For / Boundaries
 
 Do not use this skill for:
-- **New Feature Architecture / Design Decisions**: Use `feature-architect` / `architecture-selector`.
+- **New Feature Architecture / Design Decisions**: Use `feature-pilot`.
 - **Infrastructure Outages / Deployment Failures**: Use `infra-designer` or `deploy` (SRE domains).
 - **Code Review / Static Analysis**: Use `final-review` or the `code-reviewer` agent.
 

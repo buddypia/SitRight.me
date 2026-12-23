@@ -76,6 +76,12 @@ const csp = [
   'upgrade-insecure-requests',
 ].join('; ');
 
+// immutable は URL に版が入っているものだけに付ける（wasm は /mediapipe/wasm/<version>/）。
+// モデル・アバター・効果音はファイル名が固定なので、差し替えても 1 年間届かなくなる immutable は使わない。
+// 1 日はそのまま使い、その後 1 週間は手元のものを使いながら裏で更新を確認する。
+const unversionedAssetCache =
+  'public, max-age=86400, stale-while-revalidate=604800';
+
 const headers = `/*
   Content-Security-Policy: ${csp}
   Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
@@ -85,14 +91,17 @@ const headers = `/*
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 
-/mediapipe/*
+/mediapipe/wasm/*
   Cache-Control: public, max-age=31536000, immutable
+
+/mediapipe/models/*
+  Cache-Control: ${unversionedAssetCache}
 
 /avatars/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: ${unversionedAssetCache}
 
 /sounds/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: ${unversionedAssetCache}
 `;
 
 writeFileSync(path.join(out, '_headers'), headers);

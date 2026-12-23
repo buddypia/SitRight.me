@@ -66,7 +66,7 @@ src/
 
 ## 개발
 
-Node.js 22가 필요합니다.
+Node.js 24(LTS)가 필요합니다.
 
 ```bash
 npm install
@@ -77,7 +77,7 @@ npm run build        # out/에 정적 빌드(_headers 포함)
 npm run preview      # out/을 Cloudflare Pages 환경으로 로컬 배포(http://localhost:3011)
 ```
 
-- MediaPipe wasm은 `dev`·`build` 전에 `node_modules`에서 `public/mediapipe/wasm`으로 복사됩니다. 모델은 `public/mediapipe/models`에 있습니다.
+- MediaPipe wasm은 `dev`·`build` 전에 `node_modules`에서 `public/mediapipe/wasm/<version>`으로 복사됩니다. 모델은 `public/mediapipe/models`에 있습니다.
 - `/lab?f=6&p=10&s=20`에서 3D 씬만 따로 확인할 수 있습니다(개발 시에만)
 - 녹화한 영상으로 전체 흐름을 확인하려면 `tests/e2e/fixtures/generate.sh`로 영상을 만들고,
   개발 서버에서 `/?source=/dev/posture.mp4`를 열면 카메라 대신 사용됩니다(개발 시에만)

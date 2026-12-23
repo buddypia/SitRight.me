@@ -204,12 +204,6 @@ def main():
         # Save to public/sounds/
         pub_path = os.path.join('public/sounds', f'{name}.wav')
         write_wav(pub_path, samples)
-        
-        # Also copy to artifacts dir for easy viewing/referencing
-        art_dir = '/Users/a13973/.gemini/antigravity-cli/brain/5b9ef652-0223-4651-82d1-20293e3c7cbc/sounds'
-        os.makedirs(art_dir, exist_ok=True)
-        art_path = os.path.join(art_dir, f'{name}.wav')
-        write_wav(art_path, samples)
 
     print("\nAll 5 sound variants generated successfully!")
 

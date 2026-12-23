@@ -21,9 +21,7 @@
   },
   "dependencies": {
     "required": [],
-    "optional": [
-      "feature-spec-generator"
-    ]
+    "optional": []
   },
   "called_by": [
     "feature-pilot"

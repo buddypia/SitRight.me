@@ -654,7 +654,7 @@ Automatically invoked post-Step 6 (Reviewing, `make q.check` passed) if **any** 
 
 | final-review Verdict | feature-pilot Transition |
 | :---: | :---: |
-| **Go** | Proceed to Step 7 (`feature-status-sync`) |
+| **Go** | Proceed to Step 7 (`feature-pilot` status step) |
 | **Conditional Go** | Display warnings + Proceed to Step 7 (Record findings in separate issues) |
 | **No-Go** | Revert to `Implementing` (Remediate and re-execute Step 6) |
 

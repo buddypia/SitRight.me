@@ -11,10 +11,52 @@
  * 1. Periodic setInterval timers (60s flush) are neutered (zero CPU/battery waste).
  * 2. Log entries are never buffered (a no-op flush would let the buffer grow forever).
  * 3. The remote endpoint URL is removed.
+ *
+ * The bundles are minified, so local variable names change between releases (1.1.1 had `t.m`,
+ * 1.4.0 has `t.l`). Each patch matches on shape rather than exact names, and throws when it can find
+ * neither the original nor the patched form. A dependency bump that this script no longer
+ * understands then fails the build instead of quietly shipping half of the protection.
  */
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+
+const PATCHES = [
+  {
+    name: 'remote ODML logging URL',
+    from: 'https://odml.pa.googleapis.com/v1/log',
+    to: '',
+    done: /\.send\(\{url:"",/,
+  },
+  {
+    name: '60s periodic flush timer',
+    from: /setInterval\(\(\)=>\{this\.flush\(\)\},6e4\)/g,
+    to: 'void 0',
+    done: /this\.[\w$]+=void 0\}close\(\)\{/,
+  },
+  {
+    name: 'log entry buffering',
+    from: /(\(([\w$]+)=\2\.[\w$]+\))\.error\|\|\2\.[\w$]+\.push\([\w$]+\)/g,
+    to: '$1',
+    done: /,\(([\w$]+)=\1\.[\w$]+\)\}function /,
+  },
+];
+
+/** Patches one bundle. Safe to run again on its own output. */
+export function patchBundle(content, label = 'bundle') {
+  let patched = content;
+  for (const { name, from, to, done } of PATCHES) {
+    const next = patched.replaceAll(from, to);
+    if (next === patched && !done.test(patched)) {
+      throw new Error(
+        `[telemetry] ${label}: could not find the ${name}. @mediapipe/tasks-vision has changed; ` +
+          'update PATCHES in scripts/disable-third-party-telemetry.mjs (docs/TELEMETRY_CONTRACT.md Rule 1).'
+      );
+    }
+    patched = next;
+  }
+  return patched;
+}
 
 export function disableThirdPartyTelemetry(baseDir = process.cwd()) {
   const bundles = [
@@ -24,14 +66,6 @@ export function disableThirdPartyTelemetry(baseDir = process.cwd()) {
   ];
 
   let patchedCount = 0;
-
-  // [from, to]: 1. remove the remote ODML logging URL,
-  // 2. kill the 60s periodic flush timer, 3. never enqueue log entries
-  const patches = [
-    ['https://odml.pa.googleapis.com/v1/log', ''],
-    ['setInterval(()=>{this.flush()},6e4)', 'void 0'],
-    ['(t=t.m).error||t.i.push(e)', '(t=t.m)'],
-  ];
 
   let projectRoot = baseDir;
   try {
@@ -64,9 +98,7 @@ export function disableThirdPartyTelemetry(baseDir = process.cwd()) {
       throw e;
     }
 
-    let patched = content;
-    for (const [from, to] of patches) patched = patched.replaceAll(from, to);
-
+    const patched = patchBundle(content, bundle);
     if (patched !== content) {
       writeFileSync(filePath, patched, 'utf8');
       patchedCount++;

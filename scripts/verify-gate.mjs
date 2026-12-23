@@ -100,10 +100,12 @@ export function withScratchpadLock(name, fn, { scratchpadDir = ensureAgentScratc
   }
   try { return fn({ acquired }); } finally { if (acquired) rmSync(lockDir, { recursive: true, force: true }); }
 }
-const APP_EXACT = new Set(['next.config.js', 'package.json', 'package-lock.json', 'tsconfig.json', 'postcss.config.mjs', 'scripts/copy-mediapipe-wasm.mjs', 'scripts/disable-third-party-telemetry.mjs', 'scripts/postbuild.mjs']);
+const APP_EXACT = new Set(['next.config.js', 'package.json', 'package-lock.json', 'tsconfig.json', 'postcss.config.js', 'scripts/copy-mediapipe-wasm.mjs', 'scripts/mediapipe-package.cjs', 'scripts/disable-third-party-telemetry.mjs', 'scripts/postbuild.mjs']);
 const LINT_IGNORE = ['.next/', 'out/', 'node_modules/', 'public/mediapipe/', 'playwright-report/', 'test-results/', '.worktrees/', '.tmp/', '.cache/', '.wrangler/', 'tmp/', '.claude/', '.cli/', '.codex/', 'data/'];
 const isHarness = (p) => /^(?:AGENTS\.md|CLAUDE\.md|(?:docs\/harness|\.claude|\.agents|\.cli|\.codex)\/)/.test(p);
 export const isAppBuildAffecting = (p) => APP_EXACT.has(p) || /^(src|public|functions)\//.test(p);
+/** wrangler.toml changes the deployed Pages project (bindings) without changing the build. */
+export const isDeployAffecting = (p) => isAppBuildAffecting(p) || p === 'wrangler.toml';
 export const isE2eAffecting = (p) => isAppBuildAffecting(p) || p === 'playwright.config.ts' || p === '.github/workflows/ci.yml' || p.startsWith('tests/e2e/');
 export const isLintAffecting = (p) => p === 'eslint.config.mjs' || p === 'package.json' || (p !== 'next-env.d.ts' && !LINT_IGNORE.some((x) => p.startsWith(x)) && /\.(?:[cm]?[jt]sx?)$/.test(p));
 export const isHarnessAffecting = (p) => isHarness(p) || p === 'scripts/check-agent-harness.mjs' || p === 'scripts/harness-library.mjs' || p === 'tests/unit/agent-harness.test.ts';
@@ -113,6 +115,19 @@ export function classifyChanges(files) {
   const list = [...new Set(files.map((f) => f.replace(/\\/g, '/')).filter(Boolean))].sort();
   // Harness instructions can reference any repository path; deletion outside harness directories matters too.
   return { changedFiles: list, affectsAppBuild: list.some(isAppBuildAffecting), affectsE2e: list.some(isE2eAffecting), affectsLint: list.some(isLintAffecting), affectsHarness: list.length > 0, affectsTypeCheck: list.some(isTypeCheckAffecting), affectsUnitTests: list.some(isUnitTestAffecting) };
+}
+/**
+ * Which CI stages a run needs. PRs compare with the merge commit's first parent. A push to main compares with
+ * `base`, the commit of the last main run that passed end to end: comparing with the previous push instead would
+ * drop an app change for good when its own run failed and the next push touched only docs. Without a usable base,
+ * or with nothing to compare, everything runs.
+ */
+export function resolveCiScope({ eventName, base = '', diffNames }) {
+  const ref = base || (eventName === 'pull_request' ? 'HEAD^1' : '');
+  let files = [];
+  try { if (ref) files = diffNames(ref); } catch { /* unknown base: run everything */ }
+  if (files.length === 0) return { runBuild: true, runE2e: true, runDeploy: true };
+  return { runBuild: files.some(isAppBuildAffecting), runE2e: files.some(isE2eAffecting), runDeploy: files.some(isDeployAffecting) };
 }
 const gitOut = (cwd, args) => { try { return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 export function runVerifyGate({ rootDir = resolveCheckoutRoot(), full = false, base = '', changedFiles = /** @type {string[] | null} */ (null), allFiles: inputFiles = /** @type {string[] | null} */ (null), scratchpadDir = ensureAgentScratchpad(rootDir), runner = (c, a, d) => { const r = spawnSync(c, a, { cwd: d, stdio: 'inherit' }); if (r.status !== 0) throw new Error(`${c} failed`); } } = {}) {
@@ -183,10 +198,9 @@ export function runVerifyGate({ rootDir = resolveCheckoutRoot(), full = false, b
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), baseIdx = args.indexOf('--base'), base = baseIdx >= 0 ? args[baseIdx + 1] : '';
   if (args.includes('--ci-diff-check')) {
-    const isPr = process.env.GITHUB_EVENT_NAME === 'pull_request', diff = isPr ? gitOut(resolveCheckoutRoot(), ['diff', '--name-only', '--no-renames', base || 'HEAD^1']).split('\n').filter(Boolean) : [], c = classifyChanges(diff);
-    const runBuild = !isPr || diff.length === 0 || c.affectsAppBuild, runE2e = !isPr || diff.length === 0 || c.affectsE2e;
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `run_build=${runBuild}\nrun_e2e=${runE2e}\n`);
-    console.log(JSON.stringify({ affects_app_build: runBuild, affects_e2e: runE2e }));
+    const root = resolveCheckoutRoot(), scope = resolveCiScope({ eventName: process.env.GITHUB_EVENT_NAME, base, diffNames: (ref) => execFileSync('git', ['-C', root, 'diff', '--name-only', '--no-renames', ref], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean) });
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `run_build=${scope.runBuild}\nrun_e2e=${scope.runE2e}\nrun_deploy=${scope.runDeploy}\n`);
+    console.log(JSON.stringify({ affects_app_build: scope.runBuild, affects_e2e: scope.runE2e, affects_deploy: scope.runDeploy }));
     process.exit(0);
   }
   const out = runVerifyGate({ full: args.includes('--full') || process.env.CI === 'true', base });

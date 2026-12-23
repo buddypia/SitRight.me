@@ -7,7 +7,8 @@ import { poseModelPath, type PoseModel } from '@/core/poseModel';
 import type { VisionFrame } from '@/core/types';
 import { installThirdPartyTelemetryBlocker } from './telemetry';
 
-const WASM_PATH = '/mediapipe/wasm';
+// wasm は 1 年キャッシュされるため、npm パッケージのバージョンをパスに含める（値は next.config.js の env が埋め込む）
+const WASM_PATH = `/mediapipe/wasm/${process.env.NEXT_PUBLIC_MEDIAPIPE_VERSION}`;
 const FACE_MODEL = '/mediapipe/models/face_landmarker.task';
 
 type Delegate = 'GPU' | 'CPU';

@@ -46,8 +46,8 @@ Resolve paths from `project-config.json` before file operations, rather than har
 
 | Scenario | Responsible Skill |
 | --- | --- |
-| New Feature Development | `feature-architect` → `feature-spec-generator` → `feature-implementer` |
-| Modify Existing Feature | `feature-spec-updater` → `feature-implementer` |
+| New Feature Development | `feature-pilot` |
+| Modify Existing Feature | `feature-pilot` |
 | **Bug Fix** | **bug-fix** (This skill) |
 
 ---
@@ -353,7 +353,7 @@ Bug fix operations can start from any state. Update `CONTEXT.json` directly upon
   "quick_resume": {
     "current_state": "SyncingStatus",
     "current_task": "Bug fix complete, awaiting status sync",
-    "next_actions": ["Execute feature-status-sync", "Reflect status in index.md"],
+    "next_actions": ["Update CONTEXT.json progress", "Reflect status in index.md"],
     "last_updated_at": "2026-02-11T15:30:00+09:00"
   },
   "decisions": [
