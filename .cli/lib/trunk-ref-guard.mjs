@@ -11,8 +11,8 @@
  * 값으로 끝나면 transaction 이 abort 된다. `--no-verify` 로도 건너뛸 수 없다.
  *
  * 불변식: AI 세션에서 로컬 trunk 는 이미 origin 에 올라간 지점(refs/remotes/origin/<branch> 의 조상)으로만
- * 움직인다. 동기화(ff · pull --ff-only · reset origin/main)는 허용하고, 새 작업의 착지는 /create-pr
- * 임대가 유효할 때만 허용한다. trunk 삭제는 막는다.
+ * 움직인다. 동기화(ff · pull --ff-only · reset origin/main)는 허용한다 — /create-pr 도 원격에서 squash merge 한
+ * 뒤 동기화하므로 따로 열어 줄 예외가 없다. trunk 삭제는 막는다.
  *
  * opt-out: worktree-policy.json `trunk_ref_guard: false`. AI 가 로컬 merge 로 trunk 에 착지하는 것이
  * 정식 절차인 저장소(remote 없음)용이다. 정책 파일은 이식해도 보존되므로 재이식 때 다시 뺄 필요가 없다.
@@ -28,7 +28,7 @@
  * `remote add x .` + fetch 로 remote-tracking ref 를 로컬에서 위조하면 그 commit 은 published 로 통과한다
  * (적대 리뷰 2026-10-01 실측). 실수를 막지 적대적 우회를 막지 않는다.
  * remote 이름은 origin 고정이다 — 다른 이름의 remote 만 있는 저장소에서는 모든 AI 착지가 거부된다
- * (/create-pr 임대 또는 trunk_ref_guard:false 로 연다).
+ * (trunk_ref_guard:false 로 연다).
  *
  * R-CM-028: boundary-uniform — "AI 는 trunk 에 직접 착지하지 않는다" 는 brief2dev 와 이식 대상에서
  * 같은 뜻이다. brief2dev 는 core.hooksPath=.husky 라 shim 을 tracked 파일로 둔다.
@@ -48,8 +48,10 @@ const MARKER = 'trunk-ref-guard';
  * hooks 디렉토리에 두는 shim. AI 세션 · prepared 단계 · refs/heads 변경일 때만 node 를 띄운다 —
  * 사람의 git 과 fetch 같은 remote-tracking 갱신에는 프로세스 하나 늘지 않는다.
  * 스크립트가 없으면(번들 제거) 통과, 저장소를 읽지 못하면 거부한다.
+ * git 은 ref 갱신 단계마다 이 파일을 실행하므로 시작 비용이 곱해진다. 부하가 있는 macOS 에서 /bin/sh 는
+ * 시작에만 수 초가 걸려 .husky 의 다른 hook 과 같은 `env bash` 를 쓴다 (DEBT-634).
  */
-export const SHIM = `#!/bin/sh
+export const SHIM = `#!/usr/bin/env bash
 # ${MARKER} shim — installed by commit-guard; logic: .cli/lib/trunk-ref-guard.mjs
 [ "$1" = prepared ] || exit 0
 [ -n "$CLAUDECODE" ] || exit 0
@@ -79,7 +81,7 @@ export function parseRefUpdates(text) {
 
 /**
  * 순수 판정. trunk 를 건드리는 갱신 중 허용되지 않는 것을 돌려준다 (빈 배열 = 통과).
- * @param {{ updates: ReturnType<typeof parseRefUpdates>, policy?: object|null, leaseActive?: boolean,
+ * @param {{ updates: ReturnType<typeof parseRefUpdates>, policy?: object|null,
  *           isPublished: (oid: string, branch: string) => boolean,
  *           isUnmoved?: (update: { oldOid: string, newOid: string }, branch: string) => boolean }} args
  * @returns {{ branch: string, kind: 'delete'|'unpublished' }[]}
@@ -87,12 +89,11 @@ export function parseRefUpdates(text) {
 export function findTrunkViolations({
   updates,
   policy = null,
-  leaseActive = false,
   isPublished,
   isUnmoved = () => false,
 }) {
   // opt-out 은 명시적 false 만 — 키가 없거나 오타면 보호가 켜진 쪽으로 떨어진다.
-  if (leaseActive || policy?.trunk_ref_guard === false) return [];
+  if (policy?.trunk_ref_guard === false) return [];
   const violations = [];
   for (const update of updates) {
     const { newOid, ref } = update;

@@ -16,7 +16,6 @@
  *   node .claude/scripts/mark-pre-ship-confirmed.mjs <branch-or-worktree-path>
  *   node /abs/path/.claude/scripts/mark-pre-ship-confirmed.mjs feature/foo
  *   node /abs/path/.claude/scripts/mark-pre-ship-confirmed.mjs .worktrees/fix__bar
- *   node /abs/path/.claude/scripts/mark-pre-ship-confirmed.mjs --staged    # ship-feature mode
  *
  * Behavior:
  *   - Automatically resolves main project root as parent of `git rev-parse --git-common-dir`.
@@ -31,7 +30,7 @@
  * Boundary (R-CM-028): Perspective 1 (brief2dev repo itself) only.
  */
 
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import {
@@ -80,7 +79,7 @@ import { isDirectInvocation } from './lib/direct-invocation.mjs';
 export function resolveMainRoot(cwd = process.cwd(), { timeoutMs = 10000 } = {}) {
   let out;
   try {
-    out = execSync('git rev-parse --git-common-dir', {
+    out = execFileSync('git', ['rev-parse', '--git-common-dir'], {
       cwd,
       encoding: 'utf-8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -111,14 +110,13 @@ export function resolveMarkerRoot(arg, cwdRootFn = resolveMainRoot) {
 }
 
 /**
- * Extracts branch name from argument (worktree path, branch name, or --staged).
+ * Extracts branch name from argument (worktree path or branch name).
  *
  * @param {string} arg
  * @returns {string|null}
  */
 export function resolveBranch(arg) {
   if (!arg) return null;
-  if (arg === '--staged' || arg === 'staged') return null;
   if (arg.includes('.worktrees/') || arg.includes('.worktrees\\')) {
     return inferBranchFromWorktreePath(arg);
   }
@@ -133,7 +131,7 @@ export function resolveBranch(arg) {
  * @returns {string|null}
  */
 export function resolveWorktreeDir(mainRoot, branch) {
-  // --staged resolves to branch=null; join() throws on null, which crashed buildMarkerPayload.
+  // join() throws on null, which crashed buildMarkerPayload.
   if (!branch) return null;
   const candidates = [
     join(mainRoot, '.worktrees', branch),
@@ -520,9 +518,6 @@ function resolveApprovalMode(state) {
 
 export function checkPreShipSteps(mainRoot, branch, force, quality = undefined, evaluateFn = evaluateSteps) {
   if (force) return { ok: true, skipped: 'force' };
-  // !branch, not === 'staged': resolveBranch('--staged') returns *null*, so the string comparison
-  // never matched and resolveWorktreeDir(mainRoot, null) crashed with a TypeError — the Mode A
-  // (--staged) marker path was undeliverable without --force (empirical reproduction 2026-08-26).
   // Mirrors the !branch skip in checkPlanCheckboxes / checkQualityGateVerdict.
   if (!branch) return { ok: true, skipped: 'staged_mode' };
   const worktreeAbs = resolveWorktreeDir(mainRoot, branch);
@@ -545,7 +540,7 @@ export function checkPreShipSteps(mainRoot, branch, force, quality = undefined, 
 }
 
 export function validateUnknownFlags(args) {
-  const KNOWN_FLAGS = new Set(['--force', '--quality', '--staged']);
+  const KNOWN_FLAGS = new Set(['--force', '--quality']);
   const qualityIdx = args.indexOf('--quality');
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -708,8 +703,8 @@ function parseInvocation(argv) {
   if (unknown) {
     process.stderr.write(
       `[mark-pre-ship-confirmed] unknown flag: ${unknown}\n` +
-        '  known flags: --force / --quality <label> / --staged\n' +
-        '  Usage: node mark-pre-ship-confirmed.mjs <branch | worktree-path | --staged> --quality <label> [--force]\n',
+        '  known flags: --force / --quality <label>\n' +
+        '  Usage: node mark-pre-ship-confirmed.mjs <branch | worktree-path> --quality <label> [--force]\n',
     );
     process.exit(1);
   }
@@ -718,7 +713,7 @@ function parseInvocation(argv) {
 
   if (!arg) {
     process.stderr.write(
-      'Usage: node mark-pre-ship-confirmed.mjs <branch | worktree-path | --staged> --quality <label> [--force]\n',
+      'Usage: node mark-pre-ship-confirmed.mjs <branch | worktree-path> --quality <label> [--force]\n',
     );
     process.exit(1);
   }

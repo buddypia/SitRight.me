@@ -2,23 +2,23 @@
 name: create-pr
 model: sonnet
 effort: low
-description: "Worktree-isolated GitHub Flow (8 commands, v2 response contract). Mode A (staged isolation → Feature PR → base branch sync; deprecated, sunset 2026-11-10) + Mode B (PLAN.md-based worktree shipping). 100% preservation of unstaged/untracked files via stash backup."
+description: "Worktree-isolated GitHub Flow (3 commands, v2 response contract). Ships a worktree branch as a PR after its PLAN.md check, squash-merges it, cleans up and syncs the base branch. Uncommitted work is never discarded without --force."
 argument-hint: "[additional instructions (optional)]"
 ---
 
 ## `/create-pr` — Worktree-Isolated GitHub Flow
 
-Automates the process of turning parallel AI modifications into Feature PRs and synchronizing them into the configured base branch (`base_branch` in `.claude/skills/create-pr/config.json`, default `main`; "base" below always means this branch). Supports two operating modes, executing autonomously without unnecessary questioning.
+Automates the process of turning parallel AI modifications into Feature PRs and synchronizing them into the configured base branch (`base_branch` in `.claude/skills/create-pr/config.json`, default `main`; "base" below always means this branch). Executes autonomously without unnecessary questioning.
 
-> **Advisory (Non-blocking)**: Immediately prior to invoking this skill, executing `/pre-ship-quality-advisor` based on change size is recommended. It suggests tool priorities (`/code-review --fix` in Claude Code, `code-standards-aligner` in portable CLIs, `final-review` for all PRs, `/code-review high` for substantial changes) and manual checklists.
+> **Advisory (Non-blocking)**: Before shipping, pick a quality check by change size with [references/quality-tool-choice.md](references/quality-tool-choice.md) (`/code-review --fix` in Claude Code, `code-standards-aligner` in other CLIs, `final-review` from 4 files or 100 lines up).
 
 ### Core Invariants + Prohibitions
 
 **Invariant**: Unstaged and untracked files remain strictly identical before and after execution.
-- Mode A Phase 1: Worktree isolation → Original `HEAD` remains unchanged.
-- Mode A Phase 2: A dirty base branch checkout is never auto-stashed. Uncommitted edits that the incoming commits do not touch ride through the fast-forward; when an incoming commit changes a dirty path (or the checkout is dirty on another branch) synchronization halts before touching anything (`sync_status: local_changes`, the overlapping paths are named), prompting a manual commit/stash before retrying.
+- The branch is made and committed in its own worktree → the base checkout's `HEAD` stays unchanged until the final sync.
+- A dirty base branch checkout is never auto-stashed. Uncommitted edits that the incoming commits do not touch ride through the fast-forward; when an incoming commit changes a dirty path (or the checkout is dirty on another branch) synchronization halts before touching anything (`sync_status: local_changes`, the overlapping paths are named), prompting a manual commit/stash before retrying.
 
-**Worktree Commit Requirement**: Mode B `ship-worktree` will not deploy a dirty worktree.
+**Worktree Commit Requirement**: `ship-worktree` will not deploy a dirty worktree.
 - Before PR creation / merge, `git status --porcelain --untracked-files=all` must be clean.
 - If uncommitted tracked/untracked changes or an unconcluded merge exist, execution fails with `code: "commit_required"`.
 - The AI stages/commits only its authored changes before re-running `ship-worktree`.
@@ -31,10 +31,10 @@ Automates the process of turning parallel AI modifications into Feature PRs and 
 ```jsonc
 {
   "ok": true | false,
-  "mode": "staged" | "worktree" | null,    // AI branch indicator
-  "command": "init" | "verify-plan" ...,
+  "mode": "worktree" | null,    // AI branch indicator
+  "command": "verify-plan" | "ship-worktree" ...,
   "sync_status"?: "synced" | "fetch_failed" | "local_changes" | "ff_failed",
-  "changed_files"?: ["a.md", "b/c.mjs"],   // Returned upon successful ship-feature / ship-worktree merge
+  "changed_files"?: ["a.md", "b/c.mjs"],   // Returned upon a successful ship-worktree merge
   "changed_files_tree"?: "└── ...",         // Human-readable markdown box-drawing tree
   "completion_report_markdown"?: "# Post-Approval Completion Report\n...", // User report template after ship-worktree
   "warnings"?: ["..."],
@@ -43,9 +43,9 @@ Automates the process of turning parallel AI modifications into Feature PRs and 
 }
 ```
 
-**Fail-Loud Semantics** (Aligned with R-CM-010): Failures in `finalize` or `cleanup-worktree` (fetch, local_changes, ff failure) return `ok: false` + `sync_status`. They are never treated as silent warnings. A base branch checkout whose uncommitted edits overlap the incoming commits halts with `sync_status: local_changes` without modifying the working tree; unrelated edits are kept and the sync completes.
+**Fail-Loud Semantics** (Aligned with R-CM-010): Failures in `cleanup-worktree` (fetch, local_changes, ff failure) return `ok: false` + `sync_status`. They are never treated as silent warnings. A base branch checkout whose uncommitted edits overlap the incoming commits halts with `sync_status: local_changes` without modifying the working tree; unrelated edits are kept and the sync completes.
 
-**Post-Merge Tree Reporting Obligation (`changed_files_tree`)**: When `ship-feature` or `ship-worktree` returns `merged: true`, it includes `changed_files` (path array) and `changed_files_tree` (markdown box-drawing tree). The AI must print the `changed_files_tree` directly to the user.
+**Post-Merge Tree Reporting Obligation (`changed_files_tree`)**: When `ship-worktree` returns `merged: true`, it includes `changed_files` (path array) and `changed_files_tree` (markdown box-drawing tree). The AI must print the `changed_files_tree` directly to the user.
 
 **Approval Source + Escape Warnings (Perspective 1)**: The approval before `ship-worktree` is a human's for T2 one-way doors and automatic for independently reviewed T0/T1 diffs (R-CM-030 Rule 13.1); the ledger records which. An `approval escape(s) detected` entry in `warnings[]` means an earlier auto-approved ship needed a fix — relay it verbatim, without a conclusion of your own: a line saying `need human approval` keeps those areas on human approval until a prevention guard is registered, while one saying `already prevented by a guard` adds no demotion and only counts toward the escape rate (`approval-trust.mjs status` lists the areas still demoted).
 
@@ -61,36 +61,13 @@ Configuration: `.claude/skills/create-pr/config.json` — `github_account`, `bas
 
 | Command | Mode | Arguments | Role |
 |---|---|---|---|
-| `init` | staged | — | Verifies base branch + concurrency lock (30min mtime) + CI Mirror Gate (60min stamp) + extracts staged diff + blocks secrets + checks gh auth |
-| `isolate` | staged | `--branch <b>` | Creates worktree + feature branch + applies staged diff via `apply --index` |
-| `commit` | staged | `--message <m> [--files <f1,f2>]` | Commits changes inside worktree |
-| `ship-feature` | staged | `--title <t> [--body <b> \| --body-file <p>] [--no-merge]` | Push → Idempotent PR → Squash merge → Delete remote branch |
-| `finalize` | staged | — | Removes worktree + synchronizes the original base branch checkout (aborts if dirty, fail-loud) |
 | `verify-plan` | worktree | `--worktree <p> [--force]` | Validates uncompleted PLAN.md checkboxes (strips code blocks/HTML comments, recognizes cancelled markers) |
-| `ship-worktree` | worktree | `--worktree <p> --title <t> [--body <b> \| --body-file <p>] [--force-plan] [--no-merge] [--no-cleanup]` | Validates PLAN.md + validates committed/clean worktree + push + idempotent PR + auto full cleanup (default: delegates to cleanup-worktree; keeps the worktree when it holds work the merged PR lacks) |
+| `ship-worktree` | worktree | `--worktree <p> --title <t> [--body <b> \| --body-file <p>] [--force-plan] [--no-merge] [--no-cleanup]` | Validates PLAN.md + validates committed/clean worktree + stops on secret file names + push + idempotent PR + auto full cleanup (default: delegates to cleanup-worktree; keeps the worktree when it holds work the merged PR lacks) |
 | `cleanup-worktree` | worktree | `--worktree <p> [--force]` | Removes worktree + deletes branch + drops auto-checkpoint stash + cleans CONTEXT.json + syncs the base branch (fail-loud). Refuses while the worktree holds work the removal would lose; `--force` discards it |
 
-### AI Execution Sequence — Mode A (Staged Isolation)
+### AI Execution Sequence (feature-pilot Integration)
 
-> **Deprecated — sunset 2026-11-10.** Use Mode B instead: `make wt.new BR=<branch>`, commit in the worktree, then `ship-worktree`. Why: Mode B is the primary path; `finalize` and the next `init` remove the scratch worktree and branch without checking for work made inside it; and where the pre-ship marker is installed (`mark-pre-ship-confirmed`), it crashes without a worktree branch, so Mode A's guarded ship fails. Removing Mode A after the sunset is a separate change that needs user approval.
-
-If any command returns `ok: false`, halt immediately, report the error, and invoke `finalize`.
-
-```bash
-OPS="node .claude/scripts/create-pr/ops.mjs"
-
-$OPS init                                             # Step 1
-$OPS isolate --branch "$BRANCH"                       # Step 2 (AI determines BRANCH name)
-$OPS commit --message "$MSG"                          # Step 3 (use --files multiple times if needed)
-$OPS ship-feature --title "$FT" --body "$FB"          # Step 4 (waits up to 5 mins for CI completion)
-$OPS finalize                                         # Step 5
-# → If finalize returns sync_status !== 'synced', follow recovery guidance
-#   (local_changes: uncommitted edits overlap the incoming commits → commit/stash those files and retry)
-```
-
-### AI Execution Sequence — Mode B (Worktree, feature-pilot Integration)
-
-Used when shipping and cleaning up features developed inside `.worktrees/<branch>`. Validates `PLAN.md` checkboxes before proceeding.
+Work happens in `.worktrees/<branch>` (`make wt.new BR=<branch>`); these commands ship it and clean up. Validates `PLAN.md` checkboxes before proceeding.
 
 > **Handling Cancelled PLAN.md Items**: Unchecked boxes (`- [ ]`) marked with `(cancelled)`, `(dropped)`, or `~~strikethrough~~` are ignored and passed. Checklists inside code blocks (```` ``` ````) and HTML comments (`<!-- -->`) are automatically stripped to eliminate false positives. Bypassed via `--force` / `--force-plan`.
 
@@ -102,7 +79,8 @@ WT_PATH=".worktrees/feature/add-login"
 $OPS verify-plan --worktree "$WT_PATH"
 
 # 2. Quality check and commit (mandatory: uncommitted changes trigger commit_required error)
-# cd $WT_PATH && $QUALITY_GATE_CMD && git add . && git commit -m "..." && cd -
+#    Run $QUALITY_GATE_CMD in the worktree first, then commit in a command of its own, with the path written out:
+# git -C .worktrees/feature/add-login add . && git -C .worktrees/feature/add-login commit -m "..."
 
 # 3. Push and create PR (squash merge; reuses existing PR idempotently)
 # Default: On merge success, delegates to cleanup-worktree to remove worktree/branch,
@@ -118,13 +96,9 @@ AI Decision Scope: BRANCH name (Conventional Commits, ≤30 characters), commit 
 
 ## Hook Integration (commit-guard / destructive-git-guard)
 
-Flags in `.tmp/create-pr-active` (30-minute mtime freshness) automatically grant temporary exceptions, for example in these two guards:
-- **commit-guard**: Blocks manual `git commit` / branch creations outside `/create-pr` → Allowed while active flag is fresh.
-- **destructive-git-guard**: Allows `git merge --ff-only` and `git worktree remove` exclusively (all other destructive commands remain blocked).
-- `init` / `isolate` / `commit` / `ship-feature` write the flag; `finalize` removes it, as does `init` when it cleans up an abandoned session. `cleanup-worktree` does not touch it.
-- The flag records the session that wrote it (`CLAUDE_CODE_SESSION_ID`); a guard that knows its own session honours only its own session's flag, so one session's create-pr does not relax another's guards (parallel worktree sessions). A flag without a session (old format, or written outside Claude Code) applies to every session as before.
-
-**Concurrency Lock**: `init` rejects execution if an active flag is younger than 30 minutes, preventing multi-session collisions and state corruption.
+The guards apply during `/create-pr` as at any other time; no file or flag switches them off.
+- **commit-guard**: allows `git commit` in a linked worktree and denies it on the trunk. Branches come from `make wt.new`.
+- **destructive-git-guard**: denies destructive git commands such as `reset --hard`. In the brief2dev repository it also denies `git worktree add/remove` and a fast-forward merge of a work branch. Everywhere, leave merging and worktree removal to `ship-worktree` and `cleanup-worktree`.
 
 ## Branch Completion Options
 
@@ -138,15 +112,12 @@ If conflicts occur during base branch synchronization or worktree reconciliation
 
 | Scenario | Handling |
 |---|---|
-| Executing `init` on a feature branch | Error (base branch checkout required) |
-| Local base is **ahead** of `origin/<base>` | Error (auto-pushing unverified commits is prohibited) |
-| Local base is **behind** `origin/<base>` | Warning; `finalize` synchronizes via fast-forward merge |
 | `gh` CLI unauthenticated | Error |
-| `git fetch` failure (offline) during `init` | Warning; flow continues |
 | ship-worktree `--worktree` that this repository does not link (another repo's worktree, the main checkout, a plain directory) | Error (`code: "not_linked_worktree"`, before the PLAN check, fetch or push). For a path under another repo's `.worktrees/` the hint says to re-run the command from that repo with `CLAUDE_PROJECT_DIR` |
 | Incomplete PLAN.md on ship-worktree | Error (bypass via `--force-plan` or cancellation markers) |
 | Uncommitted changes or an unconcluded merge in worktree on ship-worktree | Error (`code: "commit_required"`; stage/commit own changes, or conclude or abort the merge, first). The unconcluded-merge check runs right before each base merge, the sync's too, so it can also stop ship after the PR opened |
-| Ship cannot sync with `origin/<base>` — ship-worktree before its first push, or either ship command once GitHub reports the PR `BEHIND` / `DIRTY` / `BLOCKED` | Error; the failed sync pushes nothing. `code` names the step: `base_fetch_failed` · `merge_conflict_manual` with `conflicting_files` · `base_merge_failed` — git refused without a conflict, e.g. a stale `index.lock` or a rejecting hook · `base_merge_check_failed` — the check after an auto-resolved merge failed (the merge commit stays and the error names it). On ship-worktree a merge that changed the approved diff or left the PROOF stale also stops before the push (ship-feature's scratch worktree has neither to check). After `merge_conflict_manual` and `base_merge_failed` ship runs `git merge --abort`; check `git status` before retrying |
+| A commit on the branch adds or changes a file named like a key or credential (`*.env`, `.env.local`, `*.key`, `*.pem`, `*.p8`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_ed25519` and the like, `credentials.json`, `*service-account*.json`) | Error before the push (`code: "secret_files"`), even when a later commit deletes the file, because the push sends the earlier commit too. Rebuild the change on a fresh branch without it. Only names are checked, not contents, and there is no override flag |
+| Ship cannot sync with `origin/<base>` — ship-worktree before its first push, or once GitHub reports the PR `BEHIND` / `DIRTY` / `BLOCKED` | Error; the failed sync pushes nothing. `code` names the step: `base_fetch_failed` · `merge_conflict_manual` with `conflicting_files` · `base_merge_failed` — git refused without a conflict, e.g. a stale `index.lock` or a rejecting hook · `base_merge_check_failed` — the check after an auto-resolved merge failed (the merge commit stays and the error names it). A merge that changed the approved diff or left the PROOF stale also stops before the push. After `merge_conflict_manual` and `base_merge_failed` ship runs `git merge --abort`; check `git status` before retrying |
 | Any failure between opening the PR and merging it — GitHub cannot report its state, the sync or its push fails, a re-check stops it, or the merge request is refused | Error carrying `prNumber`/`prUrl`. The PR stays open on the branch as last pushed (the sync merge, when the sync pushed before the failure), and re-running ship reuses it |
 | A commit reaches the PR branch after ship's checks — pushed from elsewhere, or committed in the worktree before ship's push starts, so the push carries it | Error: the merge request names the commit ship checked, so GitHub refuses it with HTTP 409 and merges nothing (`sha`: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request). On ship-worktree with a PROOF, a worktree commit stops one step earlier, at the PROOF re-check in the next row. Inspect the branch on origin before re-running ship |
 | A commit made in the worktree after ship's checks, or a `no_go` recorded meanwhile — ship-worktree with a PROOF | Error once GitHub has answered, whether ship would then merge or defer the PR (`PROOF is stale` / `verdict=no_go`), carrying `prNumber`/`prUrl`; nothing merges and the worktree keeps its commits. Not stopped, and left out of the merge since only the pushed commit merges (the cleanup after the merge keeps them, next row): a commit made after that read, one covered by a PROOF recorded again at the new HEAD, and — with no PROOF or with `--force-quality-gate` — any commit ship's last push did not carry (made during its pre-push hook or after it). Not stopped either: a commit made, or a `no_go` recorded, while ship re-verifies a base merge (`Re-verifying the merged tree`) — ship then rewrites the PROOF it read before the run, stamped with the HEAD of that moment, so the commit merges unmeasured and the `no_go` is overwritten. Uncommitted edits are left out and kept the same way, PROOF or not |
@@ -156,22 +127,19 @@ If conflicts occur during base branch synchronization or worktree reconciliation
 | ship-worktree without `--title`, or with a `--body-file` that does not exist | Error before the worktree is touched (no base merge, pre-push or push) |
 | Re-running PR creation | Idempotent (reuses open PR + updates title/body) |
 | PR still not mergeable after a successful sync (e.g. `BLOCKED` on CI or review), or `mergeStateStatus` never settles (`TIMEOUT`) | Returns `pending: true` (graceful non-error) once the PROOF re-check above passes |
-| Concurrent create-pr session active | `init` rejected (30min mtime lock) |
 
 ## Pre-flight Checklist
 
 | ID | Item | Required | Owner |
 |---|---|:---:|---|
-| PF-001 | init: base branch freshness + staged changes + secret check + gh auth + concurrency lock | ✅ | ops.mjs |
-| PF-002 | init: CI Mirror Gate (make q.ci-mirror, 60min stamp) | ✅ | ops.mjs |
+| PF-002 | ship-worktree: secret file name check (`secret_files`) | ✅ | ops.mjs |
 | PF-003 | ship-worktree: PLAN.md validation + clean worktree check (`commit_required`) | ✅ | ops.mjs |
 
 ## Post-flight Checklist
 
 | ID | Item | Required |
 |---|---|:---:|
-| POF-001 | ship-feature completed (`merged === true` or graceful `pending === true`) | ✅ |
-| POF-002 | finalize completed (`sync_status === 'synced'` or intended fail-loud response) | ✅ |
+| POF-002 | ship-worktree completed (`merged === true` or graceful `pending === true`) | ✅ |
 | POF-003 | cleanup-worktree completed (`sync_status === 'synced'` or intended fail-loud response) | ✅ |
 
 ## Maintenance
@@ -180,5 +148,5 @@ If conflicts occur during base branch synchronization or worktree reconciliation
 - **Sources**: R-CM-008 (git-workflow), R-CM-010 (verification-before-completion), R-CM-028 (two-perspective-boundary), `git-worktree(1)`, GitHub REST `PUT /repos/{owner}/{repo}/pulls/{n}/merge`.
 - **Scripts**: `.claude/scripts/create-pr/ops.mjs`
 - **Hooks**: `.cli/hooks/commit-guard.mjs`, `.cli/hooks/destructive-git-guard.mjs`
-- **Tests**: `tests/unit/create-pr-ops.test.mjs`, `tests/unit/create-pr-spec.test.mjs`
-- **Last updated**: 2026-10-09
+- **Tests**: `tests/unit/create-pr-ops.test.mjs`, `tests/unit/create-pr-spec.test.mjs`, `tests/unit/create-pr-ship-secret-files.test.mjs`
+- **Last updated**: 2026-12-23

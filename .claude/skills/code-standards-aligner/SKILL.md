@@ -18,7 +18,7 @@ Autonomously refactors recently modified code to align with project-specific cod
 ## Triggers
 
 - Following large-scale modifications requiring autonomous refactoring (T-L tier — 10+ files or 500+ LOC).
-- When the pre-ship quality advisor (`pre-ship-quality-advisor`) recommends standards alignment prior to invoking `create-pr`.
+- When `create-pr`'s quality check table (`references/quality-tool-choice.md`) picks it before shipping in a CLI without `/code-review`.
 - User natural language requests such as "align standards", "clean up style", "auto refactor", etc.
 - Aligning code written by new contributors or AI models with established project conventions.
 
@@ -149,7 +149,7 @@ User provides Phase 1-3 prompt directly (or runs CLI autonomous mode)
   - Extracted from: `~/.claude/plugins/marketplaces/claude-plugins-official/plugins/code-simplifier/agents/code-simplifier.md`.
   - Rules: R-CM-018 (Skill Authoring), R-CM-028 (Boundary), R-CM-019 (Doc Hygiene), R-CM-009 (Command Portability), R-CM-029 Rule 4 (Surgical Scope).
 - **Related Skills**:
-  - `pre-ship-quality-advisor` — Recommends this skill for T-L tier changes.
+  - `create-pr` — Its `references/quality-tool-choice.md` picks a quality check by change size.
   - Inline Code Review Tools (Claude `code-review --fix` / Codex `codex review` / shared `pre-quality-gate`) — Handles smaller changes (T-S/T-M). This skill serves as a portable simplification fallback across different CLI environments.
   - `final-review` — Pre-PR GO/NO-GO gate (always recommended after running this skill).
 - **Last updated**: 2026-05-10

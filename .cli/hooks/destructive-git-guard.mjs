@@ -42,14 +42,12 @@
  */
 
 import { readStdin, output, safeHookMainWithProfile, isDirectInvocation } from '../lib/utils.mjs';
-// `.tmp/create-pr-active` resolution SSOT — this guard used to carry its own TTL constant and
-// freshness helper, one of four divergent readings of the same lease (see the lib header).
-import { isCreatePrLeaseActive } from '../lib/create-pr-lease.mjs';
 import { HookOutput } from '../lib/hook-output.mjs';
 // Route heredoc bodies — a body `cat` reads is data (resolves false-positive blocks on destructive
 // strings inside data contexts, e.g. `cat <<EOF\ngit stash clear\nEOF`), while a body a shell reads
 // is a program and stays inspectable (`bash <<EOF\ngit reset --hard origin/main\nEOF` was invisible
 // here until this fix).
+import { shellDashCPayloads, unwrappedCommands } from '../lib/bash-segments.mjs';
 import { stripHeredocData } from '../lib/heredoc-strip.mjs';
 import {
   anchoredPattern,
@@ -146,19 +144,6 @@ const DESTRUCTIVE_PATTERNS = [
   },
 ];
 
-// ── create-pr Safe Command Allowlist ──
-// The lease exempts one command, never a chain: matched anywhere in the text, the allowlist let
-// `git worktree remove x; git reset --hard HEAD~5` through whole while the lease was fresh
-// (empirical reproduction 2026-10-13). A command that chains or substitutes goes to the full check.
-const CREATE_PR_SAFE_PATTERNS = [
-  /^\s*git\s+merge\s+--ff-only\b/i,
-  /^\s*git\s+worktree\s+remove\b/i,
-];
-const SHELL_CHAINING = /[\n;&|`]|[$<>]\(/;
-// Only `-C <path>` is normalized: stripGitGlobalOptions also drops `-c k=v` / `--git-dir`, which let
-// `git -c core.hooksPath=... worktree remove` through the lease (code review 2026-10-14).
-const GIT_DASH_C_PATH = /^\s*git\s+(?:-C\s+\S+\s+)+/; // case-sensitive: -c is a different option
-
 const WORKTREE_SHIPPING_BRANCH_PREFIXES = [
   'feature',
   'fix',
@@ -173,13 +158,6 @@ const WORKTREE_SHIPPING_BRANCH_PREFIXES = [
   'hotfix',
   'release',
 ];
-
-function isCreatePrSafeCommand(command) {
-  if (SHELL_CHAINING.test(command)) return false;
-  const normalized = command.replace(GIT_DASH_C_PATH, 'git ');
-  return CREATE_PR_SAFE_PATTERNS.some(p => p.test(normalized));
-}
-
 
 /**
  * Strips commit message body in `git commit -m <body>` from inspection — only the part the shell
@@ -634,12 +612,31 @@ export function classifyProtectedConfigWrite(command) {
   return null;
 }
 
+/** `bash -c "bash -c '…'"`: deeper nesting has no honest use and is left to the outer patterns. */
+const MAX_DASH_C_DEPTH = 3;
+
 /**
- * Inspects command for destructive git patterns.
+ * Inspects command for destructive git patterns: as written, with wrappers in front of git and rm removed
+ * (`sudo git …`), and the strings it hands to `bash -c` or `eval`.
  * @param {string} command - Bash command string
  * @returns {{ blocked: boolean, description?: string, matched?: string }}
  */
-export function checkDestructiveGit(command) {
+export function checkDestructiveGit(command, depth = 0) {
+  const direct = checkCommandText(command);
+  if (direct.blocked || typeof command !== 'string') return direct;
+  for (const plain of unwrappedCommands(command, ['git', 'rm'])) {
+    const unwrapped = checkCommandText(plain);
+    if (unwrapped.blocked) return unwrapped;
+  }
+  if (depth >= MAX_DASH_C_DEPTH) return direct;
+  for (const payload of shellDashCPayloads(command)) {
+    const nested = checkDestructiveGit(payload, depth + 1);
+    if (nested.blocked) return nested;
+  }
+  return direct;
+}
+
+function checkCommandText(command) {
   if (!command || typeof command !== 'string') {
     return { blocked: false };
   }
@@ -685,7 +682,7 @@ export function checkDestructiveGit(command) {
     return {
       blocked: true,
       description:
-        'Deleting worktree directories with rm -rf is blocked (removal: /create-pr ship-worktree cleanup or git worktree remove in create-pr flow)',
+        'Deleting worktree directories with rm -rf is blocked (removal: /create-pr ship-worktree, or ops.mjs cleanup-worktree --worktree <path> for a merged or abandoned one)',
       matched: 'rm -rf .worktrees',
     };
   }
@@ -747,11 +744,6 @@ export async function run(data) {
     }
 
     const command = data.tool_input?.command || '';
-
-    const projectDir = process.env.CLAUDE_PROJECT_DIR || '';
-    if (isCreatePrLeaseActive(projectDir, { sessionId: data.session_id }) && isCreatePrSafeCommand(command)) {
-      return HookOutput.passthrough();
-    }
 
     const result = checkDestructiveGit(command);
 

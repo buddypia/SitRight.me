@@ -1,7 +1,7 @@
 # Merge Conflict Resolution (5-Step Protocol)
 
 > **Source**: `oss/mattpocock-skills/skills/engineering/resolving-merge-conflicts/SKILL.md`
-> **Adaptation**: Re-architected for brief2dev `create-pr` Mode A/B multi-worktree environments and R-CM-008 Rule 9 superset warning reconcile workflows. Retains the "never abort" principle without proposing commands blocked by `destructive-git-guard`.
+> **Adaptation**: Re-architected for brief2dev `create-pr` multi-worktree environments and R-CM-008 Rule 9 superset warning reconcile workflows. Retains the "never abort" principle without proposing commands blocked by `destructive-git-guard`.
 
 ## When to Use
 

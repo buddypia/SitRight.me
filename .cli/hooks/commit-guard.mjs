@@ -23,9 +23,6 @@
  *     branch's own tests-only (red) commits + manual ledger − recorded releases; `.cli/lib/test-lock.mjs`).
  *     The edit-time guard can be bypassed with shell edits — the commit cannot.
  *
- * Exceptions:
- *   - Permitted commit + branch creation when .tmp/create-pr-active file exists (the lease does not widen the amend rule)
- *
  * Block targets:
  *   - git commit (on main branch)
  *   - git commit --amend of a shared or tests-only (red) commit, and any amend outside a worktree
@@ -46,8 +43,8 @@
  *   - isGitCommit / isGitAmend / isGitBranchCreate: Pure functions inspecting command strings only
  *   - isWorktreeCommit: commit target (string) → realpath + git linked-worktree check (gitFn injectable)
  *   - headIsLocalOnly / amendRewritesOwnWork: commit target (dir) → refs containing HEAD, HEAD's files (gitFn injectable)
- *   - decide({ command, branch, isCreatePrActive, isWorktree }): Pure function, policy decision SSOT
- *   - run(data): Performs I/O (branch detection, state file check), then invokes decide()
+ *   - decide({ command, branch, isWorktree }): Pure function, policy decision SSOT
+ *   - run(data): Performs I/O (branch and worktree detection), then invokes decide()
  */
 
 import {
@@ -73,18 +70,12 @@ import {
   requiresWorktree,
   trunkBranches as resolveTrunkBranches,
 } from '../lib/trunk-branch.mjs';
-// `.tmp/create-pr-active` is a time-boxed lease, not a permanent switch — reading it as mere
-// existence left this guard disabled for three days after a killed /create-pr leaked the file
-// (empirical reproduction 2026-08-23). Resolution SSOT: .cli/lib/create-pr-lease.mjs.
-import { isCreatePrLeaseActive } from '../lib/create-pr-lease.mjs';
 import { evaluateCommitTestLock, formatCommitLockDenial, isRedCommit } from '../lib/test-lock.mjs';
 // The string checks below cannot read eval / alias / merge / cherry-pick landings; the git-level
 // reference-transaction guard can, but git hooks do not travel with a clone — this guard re-installs it.
 import { ensureTrunkRefGuardInstalled } from '../lib/trunk-ref-guard.mjs';
 import { existsSync, realpathSync } from 'fs';
-import { join, resolve, sep } from 'path';
-
-const PROJECT_DIR = resolveProjectDir();
+import { resolve, sep } from 'path';
 
 // --- Pattern constants ---
 // Anchors (matching only at command start / chain operator / immediate newline) via hook-anchors.mjs SSOT.
@@ -249,8 +240,8 @@ function createsBranch(normalized) {
  *
  * Decision Priority:
  *   0. Foreign repository  → passthrough (including amend — external repos are outside jurisdiction)
- *   1. amend              → deny unless `isWorktree && amendRewritesOwnWork` (create-pr active does not widen it)
- *   2. create-pr          → passthrough (permits commit + branch creation)
+ *   1. amend              → deny unless `isWorktree && amendRewritesOwnWork`
+ *   2. worktree target    → passthrough (permits commit + branch creation)
  *   3. branch create      → always deny
  *   4. unresolved branch + commit → deny (fail-closed; see below)
  *   5. trunk + commit     → deny (permits worktree commit). With opt-in
@@ -280,12 +271,12 @@ function createsBranch(normalized) {
  * from `deny` to `{}`. That made the verdict a function of machine load (it surfaced as a retry-passed
  * test during a gate run running 2.5x slower than usual), and on a loaded machine trunk commits passed
  * unguarded. An unresolved signal is not evidence of safety, so a commit with no known branch is denied;
- * worktree / create-pr / foreign-repo commits short-circuit above and are unaffected.
+ * worktree / foreign-repo commits short-circuit above and are unaffected.
  *
  * R-CM-028: Perspective 1 only, because the defect exists only here — the template `commit-guard`
  * (Perspective 2) resolves no branch at all and denies every direct commit.
  *
- * @param {{ command: string, branch: string, isCreatePrActive: boolean, isWorktree?: boolean,
+ * @param {{ command: string, branch: string, isWorktree?: boolean,
  *           amendRewritesOwnWork?: boolean, trunkBranches?: string[], policy?: object|null,
  *           isForeignRepo?: boolean }} ctx
  *   `policy` is the loaded worktree-policy.json; `trunkBranches` (when given) overrides its protected_branches.
@@ -296,7 +287,6 @@ function createsBranch(normalized) {
 export function decide({
   command,
   branch,
-  isCreatePrActive,
   isWorktree,
   amendRewritesOwnWork,
   trunkBranches,
@@ -309,7 +299,7 @@ export function decide({
   if (amendIsDenied(command, isWorktree, amendRewritesOwnWork)) {
     return { action: 'deny', kind: 'amend' };
   }
-  if (isCreatePrActive || isWorktree) {
+  if (isWorktree) {
     return { action: 'passthrough' };
   }
   if (isGitBranchCreate(command)) {
@@ -472,8 +462,7 @@ function buildDenyMessage(kind, branch = 'main') {
       `Branch creation must be paired with worktrees to prevent multi-terminal conflicts.\n\n` +
       `Alternatives (standard entry point — based on fetch + ff main + worktree add from the newer of main and origin/main):\n` +
       `  make wt.new BR=feature/<task>\n` +
-      `  # Or: node .claude/scripts/worktree-new.mjs --branch feature/<task>\n` +
-      `Or use the /create-pr skill — automatically handles feature branch + PR + squash merge.\n`
+      `  # Or: node .claude/scripts/worktree-new.mjs --branch feature/<task>\n`
     );
   }
   if (kind === 'paren_hash') {
@@ -501,14 +490,16 @@ function buildDenyMessage(kind, branch = 'main') {
   return (
     `[Commit Guard] To commit inside a worktree, explicitly specify 'git -C <worktree-path> commit' (when an existing worktree is present).\n` +
     `  git -C .worktrees/feature/<task> add <files>\n` +
-    `  git -C .worktrees/feature/<task> commit -m "<msg>"\n\n` +
+    `  git -C .worktrees/feature/<task> commit -m "<msg>"\n` +
+    `  Write the path out literally: this guard does not run the shell. It follows a variable only when the same\n` +
+    `  command assigns it a literal value first; a value from an earlier call, the environment or $(…) is unknown.\n\n` +
     `Blocked due to direct commit on ${trunk} branch (purpose: prevent code conflicts during concurrent multi-terminal work).\n` +
     `Commits are permitted inside worktree branches. While 'cd <worktree> && git commit' is also allowed,\n` +
     `using 'git -C <worktree>' is recommended as it does not rely on hook evaluation-time cwd.\n\n` +
     `If a new worktree is needed (standard entry point — based on fetch + ff main + worktree add from the newer of main and origin/main):\n` +
     `  make wt.new BR=feature/<task>\n` +
     `  # Or: node .claude/scripts/worktree-new.mjs --branch feature/<task>\n\n` +
-    `Or use the /create-pr skill — automatically handles feature branch + PR + squash merge.\n`
+    `Once committed there, the /create-pr skill ships the worktree (PR + squash merge + cleanup).\n`
   );
 }
 
@@ -518,7 +509,7 @@ function buildDenyMessage(kind, branch = 'main') {
  * @param {object} data Hook payload, `cwd` = where the command starts (`withCommandCwd`)
  * @param {string} command
  * @param {string} projectDir From the original payload — never moved by the command's cwd
- * @returns {{ command: string, branch: string, isCreatePrActive: boolean, isWorktree: boolean,
+ * @returns {{ command: string, branch: string, isWorktree: boolean,
  *            amendRewritesOwnWork: boolean, trunkBranches: string[], policy: object|null, isForeignRepo: boolean }}
  */
 function resolveDecisionContext(data, command, projectDir) {
@@ -542,7 +533,6 @@ function resolveDecisionContext(data, command, projectDir) {
     baseDir,
     // No `|| ''` coercion: falsy stays falsy so `decide()` can tell "unresolved" from "not trunk".
     branch: safeGit('branch --show-current', projectDir),
-    isCreatePrActive: isCreatePrLeaseActive(PROJECT_DIR, { sessionId: data?.session_id }),
     isWorktree,
     // Asked only for an amend inside a worktree, so an ordinary commit pays no extra git call.
     amendRewritesOwnWork:
@@ -594,12 +584,7 @@ async function judge(rawData) {
     if (result.action === 'deny') {
       return HookOutput.deny(buildDenyMessage(result.kind, ctx.branch));
     }
-    const lockHit = testLockCommitVerdict({
-      command,
-      cwd: data?.cwd,
-      baseDir: ctx.baseDir,
-      isCreatePrActive: ctx.isCreatePrActive,
-    });
+    const lockHit = testLockCommitVerdict({ command, cwd: data?.cwd, baseDir: ctx.baseDir });
     if (lockHit) {
       return HookOutput.deny(formatCommitLockDenial(lockHit));
     }
@@ -637,16 +622,16 @@ function installTrunkRefGuard(rawData) {
  *
  * Runs after `decide()` passes a worktree commit. Only worktrees carry locks (the ledger lives in the
  * worktree mailbox; the derived set needs a non-trunk branch), so a non-worktree target is
- * null without a git call. The create-pr lease is exempt: ship's merge commits are a human-approved path.
+ * null without a git call.
  * Git runs on `safeExec`'s default budget — a verdict hook must not narrow it (a loaded machine would turn a
  * timeout into a verdict; `tests/unit/safe-git-transient-failure.test.mjs`). A null from git fails open here.
  *
- * @param {{ command: string, cwd?: string|null, baseDir: string, isCreatePrActive?: boolean,
+ * @param {{ command: string, cwd?: string|null, baseDir: string,
  *           gitFn?: (args: string, cwd: string, opts?: object) => string|null }} args
  * @returns {ReturnType<typeof evaluateCommitTestLock>}
  */
-export function testLockCommitVerdict({ command, cwd, baseDir, isCreatePrActive = false, gitFn = safeGit }) {
-  if (isCreatePrActive || !isGitCommit(command)) return null;
+export function testLockCommitVerdict({ command, cwd, baseDir, gitFn = safeGit }) {
+  if (!isGitCommit(command)) return null;
   const targets = commitTargets(command, cwd || baseDir);
   const dirs = targets ? [...targets.bases, ...(targets.unknown ? [baseDir] : [])] : [baseDir];
   const roots = new Set(dirs.map((dir) => resolveWorktreeRoot(dir)).filter(Boolean));

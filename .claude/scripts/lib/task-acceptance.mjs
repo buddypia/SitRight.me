@@ -85,7 +85,8 @@ export function normalizeAcceptance(input) {
 }
 
 function defaultExec(command, cwd, timeoutMs = COMMAND_TIMEOUT_MS) {
-  execSync(command, { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs });
+  // The default, /bin/sh, can spend seconds of this budget on starting (DEBT-634).
+  execSync(command, { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: timeoutMs, shell: 'bash' });
 }
 
 function runFileExists(root, target) {

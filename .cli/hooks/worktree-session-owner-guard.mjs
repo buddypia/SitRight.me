@@ -33,7 +33,6 @@
  * Behavior:
  *   - tool is not Edit|Write|MultiEdit|Bash → passthrough
  *   - target not under .worktrees/ (main repo file) → passthrough (worktree-policy-guard domain)
- *   - `.tmp/create-pr-active` exists → passthrough (ship/create-pr carve-out)
  *   - Bash creates no commit / is `--dry-run` → passthrough (default `session_owner_scope: "commit"`).
  *     "Creates a commit" is every subcommand in `HISTORY_WRITERS` (merge, pull, cherry-pick … — why
  *     there), so a `git -C <wt> merge` checks and claims the lease exactly like `git -C <wt> commit`.
@@ -75,8 +74,6 @@ import { extractApplyPatchFilePaths } from '../lib/apply-patch-paths.mjs';
 import { commitTargets, HISTORY_WRITERS } from '../lib/git-commit-target.mjs';
 import { pathArgs, walkSegments } from '../lib/bash-segments.mjs';
 import { loadWorktreePolicy } from '../lib/trunk-branch.mjs';
-// The create-pr carve-out below is a lease with a TTL, not a permanent switch (R-CM-008 Rule 6).
-import { isCreatePrLeaseActive } from '../lib/create-pr-lease.mjs';
 
 /**
  * Reads first line (session_id) of worktree's `.session-owner`. Returns null on failure/absence/empty.
@@ -189,11 +186,6 @@ export async function run(rawData) {
     const sessionId = data?.session_id;
 
     const projectDir = resolveProjectDir(rawData);
-    // Ship / create-pr flows legitimately manipulate worktree paths → carve-out
-    if (isCreatePrLeaseActive(projectDir, { sessionId })) {
-      return HookOutput.passthrough();
-    }
-
     const baseDir = data?.cwd || canonicalizePath(projectDir);
     let targets;
     if (toolName === 'Bash') {

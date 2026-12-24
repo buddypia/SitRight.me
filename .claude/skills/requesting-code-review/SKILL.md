@@ -1,6 +1,6 @@
 ---
 name: requesting-code-review
-description: Use when completing tasks, implementing major features, or before merging to verify work meets requirements
+description: Use when requesting a code review (finished tasks, major features, before merging), and when acting on review feedback before you implement any of it
 ---
 
 # Requesting Code Review
@@ -43,7 +43,7 @@ Dispatch a `general-purpose` subagent, filling the template at [references/code-
 - `{BASE_SHA}` - Starting commit
 - `{HEAD_SHA}` - Ending commit
 
-**3. Act on feedback:**
+**3. Act on feedback:** read [references/receiving-feedback.md](references/receiving-feedback.md) first — it covers unclear items, outside reviewers, pushing back and GitHub thread replies.
 - A finding is a failed claim: re-run its command (or surviving mutant) to see it fail before you fix it, and re-run it to see it pass afterwards
 - Fix Critical issues immediately
 - Fix Important issues before proceeding
