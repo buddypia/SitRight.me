@@ -1,3 +1,5 @@
+// Maps each feature and domain to the files that own it, derived from project-config.json, docs/features and a file
+// scan, then answers "which files does this request touch" and audits the gaps. Derived data, never an SSOT.
 import {
   existsSync,
   readFileSync,

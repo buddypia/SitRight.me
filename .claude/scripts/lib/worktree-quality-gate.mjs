@@ -42,7 +42,7 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { resolveWorktreeQualityGatePath } from '../../../.cli/lib/worktree-plan-path.mjs';
 import {
   GATE_METHODS,
@@ -252,7 +252,7 @@ const HEAD_SHA_ATTEMPTS = 3;
  * @param {number} [timeoutMs] — Overridable so the timeout half of the contract is testable at all
  */
 export function defaultResolveHeadSha(worktreePath, timeoutMs = HEAD_SHA_TIMEOUT_MS) {
-  return execSync('git rev-parse HEAD', {
+  return execFileSync('git', ['rev-parse', 'HEAD'], {
     cwd: worktreePath,
     encoding: 'utf-8',
     stdio: ['ignore', 'pipe', 'ignore'],

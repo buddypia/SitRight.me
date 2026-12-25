@@ -194,6 +194,7 @@ export function withoutInheritedRepository(env = process.env) {
  */
 export function safeExec(cmd, cwd, options = {}) {
   try {
+    // eslint-disable-next-line no-restricted-syntax -- this file is also copied to repositories where bash may be missing
     return execSync(cmd, {
       cwd,
       encoding: 'utf-8',
@@ -262,7 +263,7 @@ function readSafeGitToken(gitArgs, startIdx) {
 }
 
 function tokenizeSafeGitArgs(gitArgs) {
-  if (typeof gitArgs !== 'string' || gitArgs.includes('"')) return null;
+  if (gitArgs.includes('"')) return null;
   const argv = [];
   let i = 0;
   while (i < gitArgs.length) {
@@ -277,6 +278,7 @@ function tokenizeSafeGitArgs(gitArgs) {
 }
 
 export function safeGit(gitArgs, cwd, options = {}) {
+  if (typeof gitArgs !== 'string') return null; // `git null` can only fail, and would start a shell to do so
   const argv = tokenizeSafeGitArgs(gitArgs);
   if (!argv) return safeExec(`git ${gitArgs}`, cwd, options);
   try {
@@ -291,6 +293,21 @@ export function safeGit(gitArgs, cwd, options = {}) {
   } catch {
     return null;
   }
+}
+
+/**
+ * A settings.json command hook as one line, for searching and for messages — not for execution (the
+ * parts are joined unquoted).
+ *
+ * An exec-form hook keeps its script path in `args`, so a check that reads `command` alone sees only
+ * `node` and passes without having looked at anything. Every reader of hook commands goes through here.
+ *
+ * @param {{command?: unknown, args?: unknown} | null | undefined} hook
+ * @returns {string} Empty when the hook has no command string.
+ */
+export function hookCommandLine(hook) {
+  if (typeof hook?.command !== 'string') return '';
+  return [hook.command, ...(Array.isArray(hook.args) ? hook.args : [])].join(' ');
 }
 
 /**
@@ -324,7 +341,7 @@ export function shellQuote(value) {
  * @returns {boolean}
  */
 export function isGitRepo(cwd, options = {}) {
-  return safeExec('git rev-parse --is-inside-work-tree', cwd, options) === 'true';
+  return safeGit('rev-parse --is-inside-work-tree', cwd, options) === 'true';
 }
 
 /**
@@ -489,6 +506,21 @@ export function isContextLimitStop(data) {
   ];
 
   return patterns.some((p) => reason.includes(p) || endTurnReason.includes(p));
+}
+
+/**
+ * True when SessionStart fired because a **subagent** compacted its own context.
+ *
+ * SessionStart context and its one-shot state (pending handoff, integrity snapshot) belong to the
+ * main session, which would find them already spent. `agent_type` alone does not identify a
+ * subagent: `claude --agent <name>` sets it on the main session too.
+ * Source: https://code.claude.com/docs/en/hooks.md (common input fields: agent_id, agent_type)
+ *
+ * @param {object} data - SessionStart hook payload
+ * @returns {boolean}
+ */
+export function isSubagentCompaction(data) {
+  return data?.source === 'compact' && Boolean(data?.agent_id);
 }
 
 /**

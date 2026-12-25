@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 
 /**
- * ops.mjs — Unified execution engine for create-pr (8 commands, GitHub Flow, v2 response contract).
+ * ops.mjs — Unified execution engine for create-pr (3 commands, GitHub Flow, v2 response contract).
  *
- * Commands:
- *   Mode A (Staged Isolation):  init / isolate / commit / ship-feature / finalize
- *   Mode B (Worktree):          verify-plan / ship-worktree / cleanup-worktree
+ * Commands: verify-plan / ship-worktree / cleanup-worktree
  *
  * Output Contract (v2): stdout single-line JSON
  *   Success: { ok: true,  mode, command, ... }                   (exit 0)
@@ -23,10 +21,6 @@
  *   - Dirty main sync abort: Halts sync without touching local modifications (no auto-stash).
  *
  * Security: All external commands use execFileSync argument arrays (no shell interpretation).
- *
- * Hook integration: init / isolate / commit / ship-feature write the .tmp/create-pr-active flag →
- *   commit-guard.mjs / destructive-git-guard.mjs switch to allowlist mode.
- *   cmdFinalize removes it, as does init's cleanup of an abandoned session; cmdCleanupWorktree does not touch it.
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -49,7 +43,7 @@ import { removeBranchTaskContract } from '../lib/task-passport.mjs';
 // isAncestor: worktree-new.mjs 의 기존 export 재사용 (merge-base --is-ancestor boolean 화 SSOT)
 import { isAncestor } from '../worktree-new.mjs';
 import { classifyScale } from '../lib/ship-deck-core.mjs';
-import { appendJsonlAtomicSync, writeTextAtomicSync } from '../lib/atomic-fs.mjs';
+import { appendJsonlAtomicSync } from '../lib/atomic-fs.mjs';
 import {
   assessTrunk,
   buildShipRecord,
@@ -85,7 +79,6 @@ import {
   hasBrief2devMarker,
 } from '../../../.cli/lib/layout-resolver.mjs';
 import { resolveMainRepoRoot } from '../../../.cli/lib/worktree-path.mjs';
-import { createPrLeaseContent } from '../../../.cli/lib/create-pr-lease.mjs';
 import { execTimeoutFloorMs } from '../../../.cli/lib/utils.mjs';
 
 export { buildFileTree };
@@ -124,12 +117,6 @@ export function resolveProjectRoot(cwd = process.cwd()) {
 }
 
 const PROJECT_DIR = resolveProjectRoot();
-const STATE_DIR = join(PROJECT_DIR, '.tmp', 'create-pr');
-const ACTIVE_FLAG = join(PROJECT_DIR, '.tmp', 'create-pr-active');
-const WT_DIR = join(STATE_DIR, 'wt');
-const PATCH_FILE = join(STATE_DIR, 'patch');
-const BRANCH_FILE = join(STATE_DIR, 'branch');
-const MSG_FILE = join(STATE_DIR, 'msg');
 const CONFIG_PATH = join(PROJECT_DIR, '.claude', 'skills', 'create-pr', 'config.json');
 
 const CFG = existsSync(CONFIG_PATH) ? JSON.parse(readFileSync(CONFIG_PATH, 'utf-8')) : {};
@@ -145,8 +132,6 @@ const ENFORCE_SSH = CFG.enforce_ssh_remote === true;
 // a target that judges the warning unactionable for the shipping session sets it to false.
 const CHECK_LOCAL_BRANCH_SUPERSET = localBranchSupersetCheckEnabled(CFG);
 
-// Active flag stale threshold (30 minutes)
-export const ACTIVE_FLAG_STALE_MS = 30 * 60 * 1000;
 // Env override exists for tests: each poll spawns gh + sleep, and 60 polls on a saturated machine
 // outlast vitest's 30s timeout (2026-12-20, load 107 on 16 cores) though the logic under test needs ~3.
 const MERGEABLE_TIMEOUT_MS = Number(process.env.BRIEF2DEV_MERGEABLE_TIMEOUT_MS) > 0
@@ -208,6 +193,15 @@ export function retryTransient(fn, opts = {}) {
   throw lastErr;
 }
 
+/**
+ * Environment for the commands ship runs. Every git here names its repository by `cwd`; an inherited
+ * pointer would override it. LANGUAGE keeps git's messages in English, which `isTransient` and
+ * `pushFailedOnNetwork` match: under a translated git a dropped connection read as a verdict and was
+ * never retried (2026-12-22). It outranks LC_ALL for messages only, so the character encoding stays
+ * the user's. Source: https://www.gnu.org/software/gettext/manual/html_node/The-LANGUAGE-variable.html
+ */
+const childEnv = (env = process.env) => ({ ...withoutInheritedRepository(env), LANGUAGE: 'en' });
+
 function execOnce(cmd, opts = {}) {
   try {
     const r = execFileSync(cmd[0], cmd.slice(1), {
@@ -215,8 +209,7 @@ function execOnce(cmd, opts = {}) {
       encoding: opts.raw ? 'buffer' : 'utf-8',
       timeout: opts.timeout ?? 30_000,
       stdio: ['pipe', 'pipe', 'pipe'],
-      // Every git here names its repository by `cwd`; an inherited pointer would override it.
-      env: withoutInheritedRepository(opts.env || process.env),
+      env: childEnv(opts.env),
       maxBuffer: opts.maxBuffer ?? 256 * 1024 * 1024,
     });
     return opts.raw ? r : (typeof r === 'string' ? r : r.toString('utf-8')).trim();
@@ -251,7 +244,7 @@ function execCapture(cmd, opts = {}) {
       cwd: opts.cwd || PROJECT_DIR,
       encoding: 'utf-8',
       timeout: opts.timeout ?? 30_000,
-      env: withoutInheritedRepository(opts.env || process.env),
+      env: childEnv(opts.env),
       maxBuffer: opts.maxBuffer ?? 256 * 1024 * 1024,
     });
     const stdout = r.stdout || '';
@@ -331,15 +324,15 @@ function ghToken() {
 }
 
 /**
- * Dedicated timeout for `git push` (30 minutes).
+ * Dedicated timeout for `git push` (40 minutes).
  *
  * The pre-push hook runs the whole CI mirror inside this push, so this budget must contain the
  * *entire* gate, not one step. Measured 2026-08-24: a full 31-step run took 884.8s against the
  * old 900_000 — a 15-second margin, and `retry: 3` on that push would have silently re-run the
- * 15-minute gate three more times. Raised alongside the product-e2e step ceiling it must exceed
- * (`ci-local-status.mjs`), keeping the three-layer ordering intact.
+ * 15-minute gate three more times. It must exceed the longest step plus its rerun and the queue wait
+ * (`vitest-full` 1800s + 300s + `GATE_SLOT_WAIT_MS` 240s, `ci-local-status.mjs`), so raise them together.
  */
-export const PUSH_TIMEOUT_MS = 1_800_000;
+export const PUSH_TIMEOUT_MS = 2_400_000;
 
 const gh = (args, opts = {}) => {
   const token = ghToken();
@@ -615,20 +608,10 @@ function deleteBranchAndStashes(branch) {
 
 export const parseUnchecked = parseUncheckedPlanItems;
 
-const STAGED_CMDS = new Set(['init', 'isolate', 'commit', 'ship-feature', 'finalize']);
 const WORKTREE_CMDS = new Set(['verify-plan', 'ship-worktree', 'cleanup-worktree']);
 function inferMode(command) {
-  if (STAGED_CMDS.has(command)) return 'staged';
   if (WORKTREE_CMDS.has(command)) return 'worktree';
   return null;
-}
-
-function isStaleActiveFlag(flagPath, now = Date.now(), thresholdMs = ACTIVE_FLAG_STALE_MS) {
-  if (!existsSync(flagPath)) return true;
-  try {
-    const mtime = statSync(flagPath).mtimeMs;
-    return (now - mtime) > thresholdMs;
-  } catch { return true; }
 }
 
 // ═ Args ═
@@ -669,26 +652,6 @@ export function resolveBodyArg(args) {
   if (path === null) return inline ?? '';
   if (!existsSync(path)) throw new Error(`--body-file not found: ${path}`);
   return readFileSync(path, 'utf-8');
-}
-
-// ═ State ═
-const readBranch = () => {
-  if (!existsSync(BRANCH_FILE)) throw new Error('No active session. Run isolate first.');
-  return readFileSync(BRANCH_FILE, 'utf-8').trim();
-};
-
-function autoCleanup() {
-  try { if (existsSync(ACTIVE_FLAG)) rmSync(ACTIVE_FLAG); } catch {}
-  if (!existsSync(STATE_DIR)) return;
-  if (existsSync(WT_DIR)) {
-    try { git(['worktree', 'remove', WT_DIR, '--force']); } catch {}
-    try { git(['worktree', 'prune']); } catch {}
-  }
-  if (existsSync(BRANCH_FILE)) {
-    const branch = readFileSync(BRANCH_FILE, 'utf-8').trim();
-    if (branch) { try { git(['branch', '-D', branch]); } catch {} }
-  }
-  rmSync(STATE_DIR, { recursive: true, force: true });
 }
 
 // Pre-Ship Review marker lifecycle (R-CM-030)
@@ -744,155 +707,12 @@ function checkSshRemoteIfRequired() {
 }
 
 /**
- * Checks whether a make target exists using dry-run (`make -n <target>`).
- *
- * The three failure modes below are NOT the same answer, and collapsing them into one
- * `catch { return false }` cost a real quality gate: the sole caller runs the 31-step CI mirror
- * only `if (makeTargetExists('q.ci-mirror'))`, so a slow `make` silently reported "no such target"
- * and shipped without ever running it. Observed 2026-08-24 as a retry-passed test
- * (`r-cm-041-flaky-tests`); `make -n q.check` measured 0.45s idle but 5.3s cold at load 77,
- * and the full suite runs vitest + e2e in parallel well above that.
- *
- *   make answered, non-zero  → false. The target (or the Makefile) genuinely is not there.
- *   make is not installed    → false. A transplant target without `make` must stay usable (R-CM-009).
- *   make never finished      → true.  We do not know, and "don't know" is no reason to skip a gate.
- *                                     Worst case the caller runs a target that fails loudly.
- */
-export function makeTargetExists(target, cwd, { timeoutMs = 60_000 } = {}) {
-  try {
-    execFileSync('make', ['-n', target], { cwd, stdio: 'pipe', encoding: 'utf-8', timeout: timeoutMs });
-    return true;
-  } catch (e) {
-    const inconclusive = e?.killed === true || e?.signal != null || e?.code === 'ETIMEDOUT';
-    return inconclusive;
-  }
-}
-
-// ═ Mode A: Staged Isolation ═
-
-function cmdInit() {
-  if (!isStaleActiveFlag(ACTIVE_FLAG)) {
-    const err = new Error('Another create-pr session is in progress (active flag updated within 30 minutes).');
-    err.details = { hint: 'Wait for the current session to complete or manually clear .tmp/create-pr-active and retry.' };
-    throw err;
-  }
-  autoCleanup();
-
-  const CI_MIRROR_STAMP = join(PROJECT_DIR, '.tmp', 'ci-mirror-passed');
-  const STAMP_FRESHNESS_MS = 60 * 60 * 1000;
-  let stampValid = false;
-  if (existsSync(CI_MIRROR_STAMP)) {
-    try {
-      if (Date.now() - statSync(CI_MIRROR_STAMP).mtime.getTime() <= STAMP_FRESHNESS_MS) {
-        stampValid = true;
-      }
-    } catch {}
-  }
-  if (!stampValid && makeTargetExists('q.ci-mirror', PROJECT_DIR)) {
-    try {
-      execFileSync('make', ['q.ci-mirror'], {
-        cwd: PROJECT_DIR, stdio: 'pipe', encoding: 'utf-8', timeout: 600_000,
-      });
-    } catch (e) {
-      const stdout = e.stdout || '';
-      const stderr = e.stderr || '';
-      const err = new Error(
-        `CI mirror (make q.ci-mirror) failed. Fix issues manually or retry.\n\n[STDOUT]\n${stdout}\n[STDERR]\n${stderr}`
-      );
-      err.details = { stdout, stderr };
-      throw err;
-    }
-  }
-
-  const branch = git(['branch', '--show-current']);
-  if (branch !== BASE_BRANCH) throw new Error(`Current branch is not ${BASE_BRANCH}: ${branch}`);
-
-  const stagedFiles = git(['diff', '--cached', '--name-only']).split('\n').filter(Boolean);
-  if (stagedFiles.length === 0) throw new Error('No staged files found.');
-
-  const secretPattern = /\.(env|key|pem|p12|keystore)$|(^|\/)credentials\.json$|service-account/;
-  const secrets = stagedFiles.filter(f => secretPattern.test(f));
-  if (secrets.length) {
-    const err = new Error(`Secret files detected: ${secrets.join(', ')}`);
-    err.details = { secrets };
-    throw err;
-  }
-
-  checkSshRemoteIfRequired();
-  ghToken();
-
-  const warnings = [];
-  try {
-    git(['fetch', 'origin', BASE_BRANCH], { timeout: 30_000, retry: 3 });
-  } catch (e) {
-    warnings.push(`Remote fetch failed: ${e.message}. Freshness unverified.`);
-  }
-  try {
-    const localSha = git(['rev-parse', 'HEAD']);
-    const remoteSha = git(['rev-parse', `origin/${BASE_BRANCH}`]);
-    if (localSha !== remoteSha) {
-      const ahead = parseInt(git(['rev-list', '--count', `origin/${BASE_BRANCH}..HEAD`]) || '0', 10);
-      const behind = parseInt(git(['rev-list', '--count', `HEAD..origin/${BASE_BRANCH}`]) || '0', 10);
-      if (ahead > 0) {
-        throw new Error(
-          `Local ${BASE_BRANCH} is ahead of origin/${BASE_BRANCH} by ${ahead} commit(s). ` +
-          `Push/PR pending commits first before retrying.`
-        );
-      }
-      if (behind > 0) {
-        warnings.push(
-          `Local ${BASE_BRANCH} is behind origin/${BASE_BRANCH} by ${behind} commit(s). ` +
-          `finalize will automatically sync via ff-merge.`
-        );
-      }
-    }
-  } catch (e) {
-    if (e.message.includes('ahead of')) throw e;
-    warnings.push(`Freshness comparison failed: ${e.message}`);
-  }
-
-  mkdirSync(STATE_DIR, { recursive: true });
-  writeFileSync(join(STATE_DIR, '.gitignore'), '*\n');
-  writeFileSync(PATCH_FILE, exec(['git', 'diff', '--cached', '--binary'], { raw: true }));
-  writeTextAtomicSync(ACTIVE_FLAG, createPrLeaseContent());
-
-  return { ok: true, stagedFiles, baseCommit: git(['rev-parse', 'HEAD']), warnings };
-}
-
-function cmdIsolate(args) {
-  const branchName = requireArg(args, 'branch');
-  if (!existsSync(PATCH_FILE)) throw new Error('Run init first.');
-
-  git(['worktree', 'add', '-b', branchName, WT_DIR, 'HEAD']);
-  writeFileSync(BRANCH_FILE, branchName);
-  git(['apply', '--index', PATCH_FILE], { cwd: WT_DIR });
-
-  writeTextAtomicSync(ACTIVE_FLAG, createPrLeaseContent());
-  return { ok: true, branch: branchName, worktreeDir: WT_DIR };
-}
-
-function cmdCommit(args) {
-  const message = requireArg(args, 'message');
-  const files = (typeof args.files === 'string') ? args.files.split(',') : null;
-  if (!existsSync(WT_DIR)) throw new Error('No worktree found. Run isolate first.');
-
-  writeFileSync(MSG_FILE, message);
-  const cmdArgs = files
-    ? ['commit', '--only', '-F', MSG_FILE, '--', ...files]
-    : ['commit', '-F', MSG_FILE];
-  git(cmdArgs, { cwd: WT_DIR });
-
-  writeTextAtomicSync(ACTIVE_FLAG, createPrLeaseContent());
-  return { ok: true, sha: git(['rev-parse', 'HEAD'], { cwd: WT_DIR }).slice(0, 7) };
-}
-
-/**
  * Idempotent PR creation: Reuses open PR with same head and updates title/body.
  */
 export function getOrCreatePr({ base, head, title, body, repo }, ghFn = gh) {
-  // One body file per call, outside STATE_DIR. A single `.tmp/create-pr/body` was shared by every
-  // session: one session's ship rewrote it while another's waited on `gh pr list`, so that PR was
-  // created with the other's body, and a Mode A `init` (autoCleanup) could delete it mid-ship.
+  // One body file per call. A single `.tmp/create-pr/body` was shared by every session: one
+  // session's ship rewrote it while another's waited on `gh pr list`, so that PR was created with
+  // the other's body.
   mkdirSync(join(PROJECT_DIR, '.tmp'), { recursive: true });
   const bodyDir = mkdtempSync(join(PROJECT_DIR, '.tmp', 'create-pr-body-'));
   const bodyFile = join(bodyDir, 'body');
@@ -973,7 +793,7 @@ export function waitMergeable(prNumber, repo, { ghFn = gh, sleepFn = null } = {}
  * Opens or reuses the PR for `head` and squash-merges it once GitHub reports it mergeable. When
  * GitHub reports it behind, dirty or blocked and `worktreeDir` is given, the sync merges the base
  * into the worktree through the merge and re-checks ship-worktree runs before its first push, then
- * pushes again. In ship-feature's scratch worktree the re-checks find no approval or PROOF to read.
+ * pushes again.
  *
  * `headSha` is the commit ship checked and pushed, and the sync replaces it with the merge it
  * checked. The merge request names that commit, so GitHub refuses it when the PR head has moved
@@ -1070,83 +890,7 @@ function createAndMergePr({
   };
 }
 
-function cmdShipFeature(args) {
-  const branch = readBranch();
-  const title = requireArg(args, 'title');
-  const body = resolveBodyArg(args);
-  const noMerge = args['no-merge'] === true;
-
-  // Taken before the push, like cmdShipWorktree: the label and scale describe what is being shipped.
-  const qualitySnapshot = collectShipQualitySnapshot({ absWtPath: WT_DIR, branch, baseBranch: BASE_BRANCH });
-
-  const headSha = git(['rev-parse', 'HEAD'], { cwd: WT_DIR });
-  git(['push', '-u', 'origin', branch], { cwd: WT_DIR, timeout: PUSH_TIMEOUT_MS, retry: 3 });
-  writeTextAtomicSync(ACTIVE_FLAG, createPrLeaseContent());
-
-  const result = createAndMergePr({
-    base: BASE_BRANCH, head: branch, headSha, title, body,
-    deleteBranch: noMerge ? null : branch,
-    noMerge,
-    worktreeDir: WT_DIR,
-  });
-
-  if (result.merged) unlinkShipReviewMarker('staged');
-
-  // Mode A merges into the same trunk as Mode B but wrote no ledger row, so every PR shipped through
-  // this documented path was a permanent gap — and, now that the trunk is reconciled against the
-  // ledger, would be reported as a gate bypass.
-  const ledgerWarnings = recordShipQualityAndDetectStreak({
-    pr: result.prNumber ?? null,
-    branch,
-    snapshot: qualitySnapshot,
-    result,
-  });
-
-  return { ok: true, ...result, warnings: [...(result.warnings ?? []), ...ledgerWarnings, ...syncApprovalTrust()] };
-}
-
-function cmdFinalize() {
-  const localBranch = existsSync(BRANCH_FILE) ? readFileSync(BRANCH_FILE, 'utf-8').trim() : null;
-  if (existsSync(WT_DIR)) {
-    try { git(['worktree', 'remove', WT_DIR, '--force']); } catch {}
-    try { git(['worktree', 'prune']); } catch {}
-  }
-  if (localBranch) deleteBranchAndStashes(localBranch);
-
-  const cleanupState = () => {
-    rmSync(STATE_DIR, { recursive: true, force: true });
-    try { if (existsSync(ACTIVE_FLAG)) rmSync(ACTIVE_FLAG); } catch {}
-  };
-
-  try {
-    git(['fetch', 'origin', BASE_BRANCH], { timeout: 60_000, retry: 3 });
-  } catch (e) {
-    cleanupState();
-    return {
-      ok: false, error: `Sync fetch failed: ${e.message}`,
-      hint: 'Check remote (git remote -v). After restoring network, run git fetch + git merge --ff-only manually.',
-      worktree_cleaned: true, sync_status: 'fetch_failed',
-    };
-  }
-
-  const blocked = fastForwardBase();
-  cleanupState();
-  if (blocked?.status === 'local_changes') {
-    return { ok: false, error: blocked.error, hint: blocked.hint, worktree_cleaned: true, sync_status: 'local_changes' };
-  }
-  const ffFailed = blocked?.error ?? null;
-
-  if (ffFailed) {
-    return {
-      ok: false, error: ffFailed,
-      hint: `origin/${BASE_BRANCH} is not an ancestor of local ${BASE_BRANCH} (non-fast-forward). Check git log and rebase manually.`,
-      sync_status: 'ff_failed',
-    };
-  }
-  return { ok: true, sync_status: 'synced' };
-}
-
-// ═ Mode B: Worktree ═
+// ═ Worktree ═
 
 const SUPERSET_MAX_FILES = 5;
 const SUPERSET_MAX_SUBJECT = 80;
@@ -1979,9 +1723,10 @@ const SELF_REVERIFY_GATE = 'ship self re-verification after base merge';
  * Budget for one full gate run. Deliberately its own constant rather than borrowing
  * `PUSH_TIMEOUT_MS`: the two happen to be equal today, but they bound unrelated things (a network
  * push vs. the whole local suite), so a future change to either must not silently move the other.
- * Measured range for `./.husky/pre-push` on this repo: 81s idle → 233s at 5.3x load.
+ * Measured for `./.husky/pre-push` on this repo: 81s idle, 233s at 5.3x load, and over 1279s with three
+ * vitest workers at load 110 (2026-12-22, DEBT-634).
  */
-const CI_MIRROR_TIMEOUT_MS = 1_800_000;
+export const CI_MIRROR_TIMEOUT_MS = 2_400_000;
 
 function tailLines(text, n = 40) {
   return String(text || '').trimEnd().split('\n').slice(-n).join('\n');
@@ -2284,6 +2029,44 @@ function fetchBaseBranch(absWtPath) {
   }
 }
 
+const KEY_FILE_NAME = new RegExp(
+  [
+    String.raw`\.(env|key|pem|p8|p12|pfx|jks|keystore)$`,
+    String.raw`(^|/)\.env(\.[^/]+)?\.local$`,
+    String.raw`(^|/)id_(rsa|dsa|ecdsa|ed25519)$`,
+    String.raw`(^|/)credentials\.json$`,
+    // Only the JSON file: a service account is also an ordinary Kubernetes or Terraform resource.
+    String.raw`service[-_]?account[^/]*\.json$`,
+  ].join('|'),
+  'i',
+);
+
+/**
+ * Stops a ship whose commits add or change a file named like a key or credential. It reads every
+ * commit the push would send, not the final diff: a key that a later commit deleted still reaches
+ * the remote. `-c` lists what a merge commit itself added; plain `log` prints nothing for merges.
+ * There is no override flag, and a git failure throws rather than passing unread.
+ */
+function assertNoSecretFiles(absWtPath) {
+  const pushed = splitNonEmptyLines(
+    git(
+      [...UNQUOTED, 'log', '-c', '--format=', '--name-only', '--no-renames', '--diff-filter=d', `origin/${BASE_BRANCH}..HEAD`],
+      { cwd: absWtPath },
+    ),
+  );
+  const secrets = [...new Set(pushed)].filter((file) => KEY_FILE_NAME.test(file)).sort();
+  if (secrets.length === 0) return;
+  const err = new Error(`Secret files detected: ${secrets.join(', ')}. Ship stopped before pushing.`);
+  err.details = {
+    code: 'secret_files',
+    secrets,
+    hint:
+      'Deleting the file in a new commit is not enough, because the push sends the earlier commit too. ' +
+      'Rebuild the change on a fresh branch without the file, and replace the key if it was ever pushed.',
+  };
+  throw err;
+}
+
 /**
  * Every tree ship pushes after merging the base goes through here: ship-worktree before its first
  * push, and the sync `createAndMergePr` runs when GitHub reports the PR not mergeable. A merge that
@@ -2327,6 +2110,7 @@ function cmdShipWorktree(args) {
     throw new Error(`Worktree does not exist: ${absWtPath}${candidateBlock}`);
   }
   assertLinkedWorktree(absWtPath);
+  checkSshRemoteIfRequired();
 
   const planPath = resolveWorktreePlanPath(absWtPath);
   if (!existsSync(planPath)) {
@@ -2359,6 +2143,7 @@ function cmdShipWorktree(args) {
   }
 
   fetchBaseBranch(absWtPath);
+  assertNoSecretFiles(absWtPath);
 
   const supersetWarnings = collectSupersetWarnings(absWtPath, BASE_BRANCH, {
     checkLocalBranches: CHECK_LOCAL_BRANCH_SUPERSET,
@@ -2977,11 +2762,6 @@ function dropGoneTrackingRef(headBranch, absWtPath) {
 
 // ═ Dispatch ═
 const COMMANDS = {
-  'init': cmdInit,
-  'isolate': cmdIsolate,
-  'commit': cmdCommit,
-  'ship-feature': cmdShipFeature,
-  'finalize': cmdFinalize,
   'verify-plan': cmdVerifyPlan,
   'ship-worktree': cmdShipWorktree,
   'cleanup-worktree': cmdCleanupWorktree,
@@ -2990,14 +2770,6 @@ const COMMANDS = {
 // Doubles as the accepted-flag allowlist (`assertKnownFlags`), so a flag cannot be accepted without
 // also appearing in `--help`. Entry format: `<flag>` optionally followed by ` (annotation)`.
 const USAGE = {
-  'init': { required: [], optional: [] },
-  'isolate': { required: ['branch'], optional: [] },
-  'commit': { required: ['message'], optional: ['files (comma-separated)'] },
-  'ship-feature': {
-    required: ['title'],
-    optional: ['body', 'body-file (path — mutually exclusive with body)', 'no-merge (flag)'],
-  },
-  'finalize': { required: [], optional: [] },
   'verify-plan': { required: ['worktree'], optional: ['force (flag)'] },
   'ship-worktree': {
     required: ['worktree', 'title'],
@@ -3065,7 +2837,7 @@ function main() {
     process.stdout.write(JSON.stringify({
       ok: true, mode: null, command: '--help',
       commands: Object.keys(COMMANDS),
-      modes: { staged: [...STAGED_CMDS], worktree: [...WORKTREE_CMDS] },
+      modes: { worktree: [...WORKTREE_CMDS] },
       config: {
         github_account: GH_ACCOUNT, base_branch: BASE_BRANCH,
         enforce_ssh_remote: ENFORCE_SSH,

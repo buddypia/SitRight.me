@@ -17,7 +17,7 @@
  * Usage (Immediately after verdict — prior to Pre-Ship Human Review Panel):
  *   node .claude/scripts/record-quality-gate.mjs <branch|worktree-path> --json '<record>'
  *   node .claude/scripts/record-quality-gate.mjs feature/foo --from <record.json>
- *   node .claude/scripts/record-quality-gate.mjs "$PWD/.tmp/create-pr/wt" --json '...'  # ship-feature
+ *   node .claude/scripts/record-quality-gate.mjs /abs/path/to/worktree --json '...'
  *
  *   Record example (branch / recorded_at are stamped by CLI and can be omitted):
  *   {
@@ -120,9 +120,9 @@ export function recordQualityGate(worktreePath, branch, record, execFn = undefin
  * Resolves the CLI target to the worktree that receives the PROOF.
  *
  * A branch or `.worktrees/` path resolves under `.worktrees/`. An absolute path to an existing
- * directory elsewhere is the ship-feature (Mode A) scratch worktree, `.tmp/create-pr/wt`: its PROOF
- * is keyed by the branch `pre-ship-steps` infers from that path, otherwise the step check never
- * finds it. Only absolute paths to a git worktree take this route — a relative one is indistinguishable
+ * directory elsewhere is a worktree kept outside `.worktrees/`: its PROOF is keyed by the branch
+ * `pre-ship-steps` infers from that path, otherwise the step check never finds it. Only absolute
+ * paths to a git worktree take this route — a relative one is indistinguishable
  * from a branch, and a non-git directory would get a PROOF without head_sha that can never go stale.
  * The path is normalized as pre-ship-steps does, so `wt/.` and `x/../wt` key the same as `wt`.
  *
@@ -181,12 +181,6 @@ function main(argv) {
   const args = argv.slice(2);
   const target = args[0];
   if (!target) fail(USAGE.trim());
-  if (target === '--staged' || target === 'staged') {
-    fail(
-      '--staged is not a PROOF target — for ship-feature pass the scratch worktree as an absolute path ' +
-        '(e.g. "$PWD/.tmp/create-pr/wt")',
-    );
-  }
   if (target.startsWith('--')) fail(USAGE.trim());
 
   const mainRoot = resolveMainRoot();

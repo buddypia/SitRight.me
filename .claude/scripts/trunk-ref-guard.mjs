@@ -11,7 +11,6 @@ import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 import { loadWorktreePolicy } from '../../.cli/lib/trunk-branch.mjs';
-import { isCreatePrLeaseActive } from '../../.cli/lib/create-pr-lease.mjs';
 import {
   findTrunkViolations,
   formatDenial,
@@ -34,14 +33,11 @@ function isAncestor(oid, ref) {
 function main() {
   if (!process.env.CLAUDECODE) return 0;
   const updates = parseRefUpdates(readFileSync(0, 'utf8'));
-  // lease 와 policy 는 main checkout 에 산다 — linked worktree 에서도 같은 곳을 본다.
+  // policy 는 main checkout 에 산다 — linked worktree 에서도 같은 곳을 본다.
   const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir');
-  const projectDir = dirname(commonDir);
   const violations = findTrunkViolations({
     updates,
-    policy: loadWorktreePolicy(projectDir),
-    // git hook 은 그 명령을 실행한 Bash 의 환경을 물려받는다 — 다른 세션이 잡은 임대로는 풀리지 않는다.
-    leaseActive: isCreatePrLeaseActive(projectDir, { sessionId: process.env.CLAUDE_CODE_SESSION_ID || null }),
+    policy: loadWorktreePolicy(dirname(commonDir)),
     isPublished: makeIsPublished({ updates, isAncestor }),
     isUnmoved: makeIsUnmoved(commonDir),
   });

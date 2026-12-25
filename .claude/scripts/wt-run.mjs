@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { constants } from 'node:os';
 import { resolve, join, dirname, relative, sep } from 'node:path';
-import { spawnSync, execSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { bashHookCommands, evaluateBashHooks } from './lib/wt-run-guards.mjs';
 import { readOwnerLease } from '../../.cli/lib/worktree-owner-lease.mjs';
@@ -67,7 +67,7 @@ function isInsideRepo(p) {
 /** Worktrees under `.worktrees/`, in `git worktree list` order. Empty when git fails. */
 function listWorktrees() {
   try {
-    const stdout = execSync('git worktree list --porcelain', { cwd: REPO_ROOT, encoding: 'utf-8' });
+    const stdout = execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: REPO_ROOT, encoding: 'utf-8' });
     return stdout
       .split('\n')
       .filter((line) => line.startsWith('worktree '))
@@ -257,7 +257,7 @@ console.log(`[wt-run] Executing command: ${cmdString}`);
 const child = spawnSync(cmdString, {
   cwd: targetCwd,
   stdio: 'inherit',
-  shell: true,
+  shell: 'bash', // `true` means /bin/sh, which can take seconds to start on a loaded macOS (DEBT-634)
 });
 
 // `status` is null both when the command never started and when a signal killed it; `?? 0` reported

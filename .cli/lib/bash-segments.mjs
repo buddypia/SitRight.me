@@ -37,7 +37,8 @@
  * Threat model: an honest agent that over-generalises, not a malicious one — a static scanner cannot
  * fence a shell completely. Known limits (stated rather than hidden): `for`/`case`/`while` loop
  * headers, `eval`, interpreter payloads and scripts (`bash -c`, `node -e`, `python -c`, a script path)
- * are opaque — the segment is judged by its command word only; write-by-argument tools (`dd of=`)
+ * are opaque to the walkers — the segment is judged by its command word only (`shellDashCPayloads`
+ * returns the `bash -c` and `eval` strings for a caller that judges them too); write-by-argument tools (`dd of=`)
  * are not modelled as writes; tools that execute project config (make targets, cargo build
  * scripts) run whatever the config says; an inherited `CDPATH` (not assigned in the command) changes
  * where `cd` goes; paths are resolved textually here (callers realpath where it matters).
@@ -47,6 +48,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import { GIT_GLOBAL_VALUE_OPTIONS, joinLineContinuations, WordStart } from './hook-anchors.mjs';
 import {
   expandingHeredocBodies,
+  SHELL_INTERPRETERS,
   stripCommandPrefix,
   stripHeredocData,
 } from './heredoc-strip.mjs';
@@ -480,6 +482,80 @@ function splitPrefix(raw) {
  */
 export function commandWords(raw) {
   return splitPrefix(raw).words;
+}
+
+/** bash long options whose value is the next word; every other long option stands alone. */
+const SHELL_LONG_VALUE_OPTIONS = new Set(['--rcfile', '--init-file']);
+
+/** The command string of `<shell> [options] -c <string>`, or null when `words` is not that form. */
+function dashCPayload(words) {
+  if (!SHELL_INTERPRETERS.has(words[0]?.split('/').pop())) return null;
+  let sawC = false;
+  let i = 1;
+  while (i < words.length && /^[-+]./.test(words[i]) && words[i] !== '--') {
+    const w = words[i++];
+    if (w.startsWith('--')) {
+      if (SHELL_LONG_VALUE_OPTIONS.has(w)) i++;
+      continue;
+    }
+    if (w[0] === '-' && w.includes('c')) sawC = true;
+    i += w.slice(1).replace(/[^oO]/g, '').length; // `-o pipefail`, `-O extglob`, `-euo pipefail`
+  }
+  if (words[i] === '--') i++;
+  if (!sawC || !words[i]) return null;
+  return words[i].replace(/^\$(?!\{|\()/, ''); // `$'…'`: shellWords leaves the `$`
+}
+
+/**
+ * Command strings a shell in `command` is told to run: `bash -lc '<string>'` and `eval '<string>'`, also
+ * behind wrappers (`env X=1 timeout 60 sh -c "…"`). One level; a caller that recurses sees nested ones.
+ * Unscannable input yields none, so a caller's own patterns still decide.
+ *
+ * The string is judged separately and never spliced back into the outer text, so a caller can only
+ * gain detections (measured 2026-12-22: `bash -lc 'git reset --hard'` passed destructive-git-guard
+ * here and in the six managed target copies, while the older hand-copied guards denied it).
+ *
+ * @param {string} command
+ * @returns {string[]}
+ */
+export function shellDashCPayloads(command) {
+  try {
+    return splitShellSegments(command)
+      .map((seg) => {
+        const words = commandWords(seg.raw);
+        return words[0] === 'eval' ? words.slice(1).join(' ') : dashCPayload(words);
+      })
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/** One word as shell text that reads back as the same word. */
+const quoteWord = (w) => (/^[\w@%+=:,./^-]+$/.test(w) ? w : `'${w.replace(/'/g, `'\\''`)}'`);
+
+/**
+ * The commands in `command` whose program is one of `programs`, each written plainly: `sudo git …`,
+ * `command git …`, `env A=1 git …`, `\git …` and `/usr/bin/git …` all come back as `git …`.
+ *
+ * Guards match text anchored at the command word, so a wrapper in front hid the command from them
+ * (measured 2026-12-23: `command git reset --hard`, `sudo`, `time`, `env A=1`, `exec`, `\git` and an
+ * absolute path all passed destructive-git-guard). Unscannable input yields none.
+ *
+ * @param {string} command
+ * @param {string[]} programs
+ * @returns {string[]}
+ */
+export function unwrappedCommands(command, programs) {
+  try {
+    return splitShellSegments(command)
+      .map((seg) => commandWords(seg.raw))
+      .map(([program = '', ...args]) => [program.split('/').pop(), ...args])
+      .filter(([program]) => programs.includes(program))
+      .map((words) => words.map(quoteWord).join(' '));
+  } catch {
+    return [];
+  }
 }
 
 /** Wrapper options that change the directory (`env -C d`) or write a file (`time -o f`). */

@@ -1,3 +1,6 @@
+// Two records of what the user asked for: the session passport (objective, scope, acceptance), restored after a
+// compaction or restart, and the per-branch task contract whose acceptance commands the ship gate in the brief2dev
+// repository runs again.
 import { existsSync, readdirSync, statSync, rmSync, unlinkSync } from 'fs';
 import { createHash } from 'crypto';
 import { join, relative } from 'path';

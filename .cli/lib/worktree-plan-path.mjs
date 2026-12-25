@@ -111,7 +111,7 @@ export function planRelPath(branch) {
  * Ensures identical key generation across invocation paths → marker create/check integrity SSOT (R-CM-024).
  *
  * @param {string} mainRoot — Absolute path to main project root (not worktree)
- * @param {string|null} branch — Branch name or null (ship-feature mode = 'staged')
+ * @param {string|null} branch — Branch name or null (no --worktree given = 'staged')
  */
 export function preShipMarkerPath(mainRoot, branch) {
   return join(mainRoot, '.tmp', `pre-ship-review-confirmed-${safeBranchKey(branch)}`);

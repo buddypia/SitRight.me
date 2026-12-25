@@ -4,14 +4,14 @@
  * pre-ship-review-guard.mjs - PreToolUse Bash Hook
  *
  * Verifies freshness of Pre-Ship Human Review Panel confirmation marker
- * immediately prior to `/create-pr ship-worktree` / `ship-feature` calls.
+ * immediately prior to `/create-pr ship-worktree` calls.
  * Denies and provides panel obligation instructions if absent.
  *
  * Policy SSOT: R-CM-030 "Pre-Ship Human Review Panel"
  *
  * Behavior:
  *   - tool_name != Bash → passthrough
- *   - command not matching ops.mjs ship-worktree / ship-feature pattern → passthrough
+ *   - command not matching ops.mjs ship-worktree pattern → passthrough
  *   - Fresh marker (.tmp/pre-ship-review-confirmed-<branch>) within 10 min → passthrough (allow)
  *   - Missing/stale marker → deny + instruct AI on Human Review Panel + user confirmation + marker creation
  *   - error before the command is classified as a ship → passthrough (R-CM-006 Rule 2 fail-open);
@@ -48,9 +48,9 @@ import {
   joinLineContinuations,
 } from '../lib/hook-anchors.mjs';
 
-// Matches `node ... ops.mjs ship-...` only at command start or immediately after chain operators.
+// Matches `node ... ops.mjs ship-worktree` only at command start or immediately after chain operators.
 const SHIP_PATTERN = new RegExp(
-  CMD_ANCHOR_SRC + '(?:cd\\s+\\S+\\s+&&\\s+)?\\s*node\\s+\\S*ops\\.mjs\\s+ship-(?:worktree|feature)\\b',
+  CMD_ANCHOR_SRC + '(?:cd\\s+\\S+\\s+&&\\s+)?\\s*node\\s+\\S*ops\\.mjs\\s+ship-worktree\\b',
 );
 const WORKTREE_ARG = /--worktree[\s=]+["']?([^"'\s]+)["']?/;
 // Sequential composition (&& / || / ; / newline) — SSOT in hook-anchors.mjs.
@@ -143,7 +143,7 @@ export function extractWorktreeArgInfo(command) {
 
 export function extractBranch(command) {
   const info = extractWorktreeArgInfo(command);
-  if (!info.present || info.unresolved) return null; // ship-feature mode, or unresolvable (handled separately in run())
+  if (!info.present || info.unresolved) return null; // no --worktree, or unresolvable (handled separately in run())
   return inferBranchFromWorktreePath(info.value);
 }
 
@@ -190,7 +190,7 @@ export function isFresh(absPath, ttlMs) {
 
 /**
  * Resolves --worktree argument of ship command as absolute path, following same-command
- * `NAME=value` assignments the way extractBranch does. null if missing (ship-feature mode) or not
+ * `NAME=value` assignments the way extractBranch does. null if missing or not
  * statically resolvable — run() denies that case before this is reached. A relative path resolves
  * against the session repo (the one the command runs from), as ops.mjs does.
  */
@@ -209,7 +209,7 @@ export function extractWorktreeAbsPath(command, sessionDir) {
 export function evaluateDeckGate(command, sessionDir, { gitFn = defaultGit } = {}) {
   const branch = extractBranch(command);
   const worktreeAbs = extractWorktreeAbsPath(command, sessionDir);
-  if (!branch || !worktreeAbs) return null; // ship-feature mode — not subject to deck gate
+  if (!branch || !worktreeAbs) return null; // no --worktree — nothing to measure
   const scale = measureShipScale(worktreeAbs, gitFn);
   if (scale?.scale !== 'large') return null; // Small/medium or unevaluable (fail-open)
   const deckRoot = resolveMainRepoRoot(worktreeAbs) || sessionDir;
@@ -303,7 +303,7 @@ function hintTargets(branch, projectDir, cwd, crossRepo) {
   return {
     helperPath: resolveHelperPath(projectDir, cwd),
     wtArg: branch ? `.worktrees/${branch}` : '<path>',
-    markArg: branch || '--staged',
+    markArg: branch || '<branch>',
   };
 }
 
@@ -331,10 +331,10 @@ export function buildDenyMessage(
   // renderReviewPanel never throws (a broken config falls back to the built-in panel), so a bad
   // copy file cannot abort the panel (run() would deny as a guard error, but the panel is the useful answer).
   const rendered = renderReviewPanel(panel, {
-    worktreePath: branch ? `.worktrees/${branch}` : '(staged / ship-feature)',
-    branch: branch || 'staged',
+    worktreePath: branch ? `.worktrees/${branch}` : '<path>',
+    branch: branch || '<branch>',
     baseBranch: base,
-    planPath: branch ? `.tmp/worktree-${safeKey}/PLAN.md` : '(staged mode)',
+    planPath: branch ? `.tmp/worktree-${safeKey}/PLAN.md` : '<path>',
   });
   const reviewTemplate = rendered.text;
   const panelNotices = rendered.notices.map((n) => `     ${n}`);
@@ -376,7 +376,7 @@ export function buildDenyMessage(
     ...(reason !== 'quality_label_missing'
       ? [
           `Per R-CM-030 "Pre-Ship Human Review Panel", you must provide a ${sectionCount}-section decision brief`,
-          'enabling human review before calling ship-worktree / ship-feature.',
+          'enabling human review before calling ship-worktree.',
           'A standalone question ("Should I merge the PR with ship?") is not considered confirmation.',
           '',
           'Procedure:',
@@ -408,7 +408,7 @@ export function buildDenyMessage(
       : []),
     branch
       ? `Target branch: ${branch}`
-      : 'Warning: --worktree argument omitted or in ship-feature mode (handled as branch=staged)',
+      : 'Warning: --worktree argument omitted — ship-worktree needs it to name the branch',
     '',
     `marker key: ${safeKey}`,
     'To inspect argument specifications only, standalone --help invocations (without chains/quotes) are exempt from this gate:',

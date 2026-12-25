@@ -129,7 +129,8 @@ export function checkRedOnBase(wtPath, empirical, deps = {}) {
   const targets = targetsNamingAdded(empirical, added);
   if (targets.length === 0) return skipped('no_new_tests');
 
-  const exec = deps.exec ?? ((cmd, cwd, timeout) => execSync(cmd, { cwd, stdio: 'pipe', timeout }));
+  // The default, /bin/sh, can spend seconds of this budget on starting (DEBT-634).
+  const exec = deps.exec ?? ((cmd, cwd, timeout) => execSync(cmd, { cwd, stdio: 'pipe', timeout, shell: 'bash' }));
   const outcomes = targets.map((target) => ({ target, ...runOnBase(target, wtPath, mergeBase, deps, exec) }));
   const of = (kind) => outcomes.filter((o) => o.kind === kind).map((o) => o.target);
   const checked = of('red');

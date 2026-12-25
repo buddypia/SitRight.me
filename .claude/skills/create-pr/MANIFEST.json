@@ -3,7 +3,7 @@
   "skill_id": "create-pr",
   "version": "2.0.0-unified",
   "tier": 3,
-  "tier_description": "Utility - Worktree-isolated GitHub Flow (8 commands, v2 response contract). Mode A staged isolation + Mode B PLAN.md-based worktree shipping. 100% preservation of unstaged/untracked files, fail-loud finalize.",
+  "tier_description": "Utility - Worktree-isolated GitHub Flow (3 commands, v2 response contract). PLAN.md-based worktree shipping. Uncommitted work is never discarded without --force; the base sync fails loud.",
   "enforced_protocol": {
     "preflight_required": true,
     "postflight_required": true,
@@ -18,13 +18,8 @@
   },
   "preflight_checks": [
     {
-      "id": "PF-001",
-      "description": "init: main freshness + staged changes present + secret files blocked + gh auth + concurrency lock (30min flag mtime)",
-      "blocking": true
-    },
-    {
       "id": "PF-002",
-      "description": "init: CI Mirror Gate (make q.ci-mirror, 60min stamp freshness)",
+      "description": "ship-worktree: secret file name check over every commit it would push (secret_files)",
       "blocking": true
     },
     {
@@ -35,13 +30,8 @@
   ],
   "postflight_checks": [
     {
-      "id": "POF-001",
-      "description": "ship-feature completed (merged === true or graceful pending === true)",
-      "blocking": true
-    },
-    {
       "id": "POF-002",
-      "description": "finalize completed (sync_status === 'synced' or intended fail-loud response)",
+      "description": "ship-worktree completed (merged === true or graceful pending === true)",
       "blocking": true
     },
     {
@@ -82,12 +72,17 @@
   ],
   "tests": [
     "tests/unit/create-pr-ops.test.mjs",
-    "tests/unit/create-pr-spec.test.mjs"
+    "tests/unit/create-pr-spec.test.mjs",
+    "tests/unit/create-pr-ship-secret-files.test.mjs"
   ],
   "references": [
     {
       "file": "references/merge-conflict-resolution.md",
       "description": "Merge conflict 5-step protocol (investigate intent → preserve both → verify) without aborting — adapted for R-CM-034 multi-worktree reconcile."
+    },
+    {
+      "file": "references/quality-tool-choice.md",
+      "description": "Which quality check to run before shipping, by change size and CLI (advisory)."
     }
   ]
 }

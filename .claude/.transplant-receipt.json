@@ -8,9 +8,9 @@
       "bundle_version": "1.7",
       "source": {
         "repo": "brief2dev",
-        "commit": "da26d1f96dab963d0eb7b785538a306d7464fc32"
+        "commit": "5c1ea53dda112bbfdec8fc667a6982ffe6f7764f"
       },
-      "transplanted_at": "2026-12-20T11:02:29.104Z",
+      "transplanted_at": "2026-12-24T14:19:01.886Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle git-worktree-isolation --target <this-project-root> --json",
       "files": [
         {
@@ -47,7 +47,7 @@
         {
           "path": ".claude/scripts/create-pr/ops.mjs",
           "role": "managed",
-          "sha256": "7083df949fac23b5ef741f59ea8d1eb35c8093452f7d311da755d9d5254595fc"
+          "sha256": "03dc81e05fd3919ec158bf318ecae251594afa00d18b7225193fe22da1aa7c5e"
         },
         {
           "path": ".claude/scripts/followup-debt-tracker.mjs",
@@ -92,7 +92,7 @@
         {
           "path": ".claude/scripts/lib/code-ownership-index.mjs",
           "role": "managed",
-          "sha256": "e73bba62e3130b3075854e7f9d24300d59eb7ae2471b3212bd2f300cf37493e3"
+          "sha256": "0d07c3c31ccd23b268f0a8308ba468a9b5ac2ac7d73f747d9011f4dbb2419e26"
         },
         {
           "path": ".claude/scripts/lib/deck-impact.mjs",
@@ -162,7 +162,7 @@
         {
           "path": ".claude/scripts/lib/red-on-base.mjs",
           "role": "managed",
-          "sha256": "0fda4607105846e852868d3931ead4fc42f7418a70b2cd230eb7d4592c9dfe7f"
+          "sha256": "041310b49d2a9b777fdeaa314952faaa8538eeb8cc8d9b8496ca367e61fed230"
         },
         {
           "path": ".claude/scripts/lib/review-deck-core.mjs",
@@ -197,12 +197,12 @@
         {
           "path": ".claude/scripts/lib/task-acceptance.mjs",
           "role": "managed",
-          "sha256": "af29f855c0be3b95862f4d59faf53bcd77017e7ed8404d0f68c11dfb1e398e5a"
+          "sha256": "6a9e3bd54e05d7e034bef15e9b0c69d24c56decd562a2c19b40b7a5eec6ea4ed"
         },
         {
           "path": ".claude/scripts/lib/task-passport.mjs",
           "role": "managed",
-          "sha256": "c26ecb373392d85cd3d0b8d137191fd010662155aca3a09424a6aed88f2a7bf2"
+          "sha256": "c0cf8aac60dc3dccd5ca906202ed0c2c46414a60aeaaab38cba9ca8edf2c6d51"
         },
         {
           "path": ".claude/scripts/lib/toolchain.mjs",
@@ -222,17 +222,17 @@
         {
           "path": ".claude/scripts/lib/worktree-quality-gate.mjs",
           "role": "managed",
-          "sha256": "d008efe457cc5b1df339f82ade9f26fc11cc122310e5bee7acc8cc38596bc385"
+          "sha256": "5c67b3ea610916cba350b389b7e5ad1c45f4c57eb1b252c4cd68d1a13ace84b2"
         },
         {
           "path": ".claude/scripts/lib/wt-run-guards.mjs",
           "role": "managed",
-          "sha256": "3b90b0e254e41324e96370bea4d219b40be0fabebc1ee61a2b6186482ef626c9"
+          "sha256": "c8a0246fcab8b667ae21080591f05a7a534b8d0e85353a68ea3bf3fe0d2d455a"
         },
         {
           "path": ".claude/scripts/mark-pre-ship-confirmed.mjs",
           "role": "managed",
-          "sha256": "a3be36fe88cd933018559f76cba40e31ee21598ec97adef8799d57b15e63ed8d"
+          "sha256": "27a674cae7dfdcb76e70e0509d0b2ddb4cc17e7fa441ee80c8e5c00e949aed52"
         },
         {
           "path": ".claude/scripts/pre-ship-steps.mjs",
@@ -242,7 +242,7 @@
         {
           "path": ".claude/scripts/record-quality-gate.mjs",
           "role": "managed",
-          "sha256": "bbcb9ee11fc6657c8394764f9ff03a136c6d5fc511596a42b0525a4fa60b5cb9"
+          "sha256": "db52481232000941484ada4dd4b5ce879b946d103f3ce5e12ae72c02090fa249"
         },
         {
           "path": ".claude/scripts/regression-test-lock.mjs",
@@ -267,7 +267,7 @@
         {
           "path": ".claude/scripts/trunk-ref-guard.mjs",
           "role": "managed",
-          "sha256": "4f4541b989d20e7e354105073b0731c786d41d40777a2fb97a8f03df5902c5df"
+          "sha256": "484af93b1c29e540de2466e932fc944fc4569c84706e15f50ad6b910bbfdafc6"
         },
         {
           "path": ".claude/scripts/worktree-init.mjs",
@@ -282,7 +282,7 @@
         {
           "path": ".claude/scripts/wt-run.mjs",
           "role": "managed",
-          "sha256": "52b9c4484debca2090266f5a75760b076fd18ea4e5a94742d7cb53afd4752edd"
+          "sha256": "96897a41d146f6b43aede40af75921f06146aa3b70a0fe546b6719b3374b2006"
         },
         {
           "path": ".claude/skills/create-pr/config.json",
@@ -291,17 +291,22 @@
         {
           "path": ".claude/skills/create-pr/MANIFEST.json",
           "role": "managed",
-          "sha256": "af577a6ce9b7005395e064d045dc7027e0d2c5e07c1d9fba8500f02edf0106aa"
+          "sha256": "32da91e2e0fce552dddf34b05cf2474f2d055798cf07ca8032385ff09a250083"
         },
         {
           "path": ".claude/skills/create-pr/references/merge-conflict-resolution.md",
           "role": "managed",
-          "sha256": "ec211512b9ed6bd9ed1bf75d6b9e952f4f157de1019a51f7da4e45e8a77169ee"
+          "sha256": "85dfac3b4e791675656bb26e329d3b1b855460ac1967a540fe4dec56c1b11ba0"
+        },
+        {
+          "path": ".claude/skills/create-pr/references/quality-tool-choice.md",
+          "role": "managed",
+          "sha256": "7716e91f0e0b7216d833bb445ddb8fa5dface269c91a45f6337198ab3b2f1314"
         },
         {
           "path": ".claude/skills/create-pr/SKILL.md",
           "role": "managed",
-          "sha256": "da9da717eb1e0f854e153e432636d920cc69a05aa7beb531c067fc25050638b7"
+          "sha256": "da702d38b75b529721c9d9e75488cbe0d7cab69f27497d3db49bcb4deacbc61e"
         },
         {
           "path": ".cli/_cli-dispatch.mjs",
@@ -311,17 +316,17 @@
         {
           "path": ".cli/hooks/commit-guard.mjs",
           "role": "managed",
-          "sha256": "37e3d020c42ef6846efbb3123a7ffab6ae82d9c5fb058fdab5a77ec809585529"
+          "sha256": "045631bfead0c6e387102e3ab761e050f29839e398b0ceae51b9594fd7f6b781"
         },
         {
           "path": ".cli/hooks/destructive-git-guard.mjs",
           "role": "managed",
-          "sha256": "e182d7a8f17a1c723769f76535a95c25936e92e8567e5de28b81a21d58e9935e"
+          "sha256": "fa856810d51b9d4bd4a48068dd843777702c01562a1d36651d00f25ae530cfb0"
         },
         {
           "path": ".cli/hooks/pre-ship-review-guard.mjs",
           "role": "managed",
-          "sha256": "ca28ef77bd4aa66538bead22eb6ab8f22e1cccaca0002324a9375dd8072d351d"
+          "sha256": "3d61477ad8e7d36e31545f9c62041ce62226dd955d410754837f27ef2439e2ec"
         },
         {
           "path": ".cli/hooks/trunk-start-warning.mjs",
@@ -341,12 +346,12 @@
         {
           "path": ".cli/hooks/worktree-session-owner-guard.mjs",
           "role": "managed",
-          "sha256": "edc67cadf0fa90fb3f44cbedaaefd42ced75c1529718a048f382c2006b726bd2"
+          "sha256": "6a126b0f7639e20310c99a1eaaf95cfe565d30cf3d906b8398481ef80cc0312a"
         },
         {
           "path": ".cli/hooks/worktree-shipping-guard.mjs",
           "role": "managed",
-          "sha256": "f5ed2fdb02bed58279a76149943c78a111b67711308a538d6a96f0620ef2b0cf"
+          "sha256": "00732db5863a3a273a1a2a1c2d5365bebbddad555c764a71471295b92b425050"
         },
         {
           "path": ".cli/lib/apply-patch-paths.mjs",
@@ -361,17 +366,12 @@
         {
           "path": ".cli/lib/bash-segments.mjs",
           "role": "managed",
-          "sha256": "19b3933563a83df5e495f622a281f3c64068d4a5290fb7690e9cd484ef5e9187"
+          "sha256": "1857980006148984dd064284ea66204ac50a19a79a605fbbebfc373f4a955e4a"
         },
         {
           "path": ".cli/lib/cli-adapter-utils.mjs",
           "role": "managed",
           "sha256": "e40a2f977b1c3ce53f3f039f429fe076a8ba6ba237b91c827710c96a11bb4d21"
-        },
-        {
-          "path": ".cli/lib/create-pr-lease.mjs",
-          "role": "managed",
-          "sha256": "379090aaf762f7b44c96d53de0ce7610fb6602486dc1ba9d116f49288e4d6493"
         },
         {
           "path": ".cli/lib/direct-invocation.mjs",
@@ -451,7 +451,7 @@
         {
           "path": ".cli/lib/test-lock.mjs",
           "role": "managed",
-          "sha256": "3cff4e06a487a4cccad9592792de8165d0907ea2b9dce01d626b8b74c502cb3c"
+          "sha256": "307d5f53fbc1418bc2dda6be6084dac3edc5b77887acf15c38798a59179bdb8c"
         },
         {
           "path": ".cli/lib/trunk-branch.mjs",
@@ -461,12 +461,12 @@
         {
           "path": ".cli/lib/trunk-ref-guard.mjs",
           "role": "managed",
-          "sha256": "a9e72ef636ed4597d7046facf416cc2ca803d389d0e8dcfc3e3bde53fa32463e"
+          "sha256": "6525e92987b238988a3014c4d83cd79a3b69dc20ec4e8c893e50a055de7d0734"
         },
         {
           "path": ".cli/lib/utils.mjs",
           "role": "managed",
-          "sha256": "446eada7ef553b3499cea5f57c8937d46f8825f89468f8cb42ef2f3065285680"
+          "sha256": "eca8d3d8c4127396fb47f643695af4347e8b353c7a19d20c1c40ac3d107501f5"
         },
         {
           "path": ".cli/lib/worktree-owner-lease.mjs",
@@ -481,7 +481,7 @@
         {
           "path": ".cli/lib/worktree-plan-path.mjs",
           "role": "managed",
-          "sha256": "bddb72f838eab90bbad9e4b5f9ec4e1dd57609db6744e7f2841efd944ba73435"
+          "sha256": "e0b81a530a9556865408edba906030828bb08d4ea81157d9e257ca252553c943"
         },
         {
           "path": ".cli/lib/worktree-plan-status.mjs",
@@ -543,7 +543,7 @@
         },
         {
           "id": "trunk-ref-guard-opt-out",
-          "note": "Opt-out `trunk_ref_guard: false` in .claude/config/worktree-policy.json (added 2026-10-01): the git-level trunk guard passes every ref update. Use it only where an AI-run local merge into trunk is the documented landing (no remote, so /create-pr and its lease never run) — otherwise the guard blocks that landing. Only a JSON false opts out; a missing key keeps the guard on. The policy file is customizable, so the opt-out survives re-transplanting. Semantics: generic template _adapt.trunk_ref_guard."
+          "note": "Opt-out `trunk_ref_guard: false` in .claude/config/worktree-policy.json (added 2026-10-01): the git-level trunk guard passes every ref update. Use it only where an AI-run local merge into trunk is the documented landing (no remote, so /create-pr never runs) — otherwise the guard blocks that landing. Only a JSON false opts out; a missing key keeps the guard on. The policy file is customizable, so the opt-out survives re-transplanting. Semantics: generic template _adapt.trunk_ref_guard."
         },
         {
           "id": "base-branch-autodetect",
@@ -575,7 +575,7 @@
         },
         {
           "id": "create-pr-github-dependency",
-          "note": "ops.mjs depends on GitHub Flow (added 2026-07-02, resolved 2026-07-03 by transplanting create-pr): previously the automation after the approval marker — push/PR/squash-merge (`/create-pr` skill, `.claude/scripts/create-pr/ops.mjs`) — was not part of this bundle. Since 2026-07-03 the `create-pr` skill itself is transplanted via entry_skills: commit-guard/destructive-git-guard/worktree-session-owner-guard/worktree-shipping-guard reference the `.tmp/create-pr-active` carve-out marker (written by `ops.mjs` init/isolate/commit/ship-feature; removed by finalize and by init's cleanup of an abandoned session; cleanup-worktree does not touch it) and the `/create-pr ship-worktree` guidance text directly in code, so without create-pr the only release path for these hooks did not exist in the target (pre-ship-review-guard deliberately ignores the marker — it guards the ship command itself) (entry_scripts also includes `create-pr/ops.mjs` — join() accepts sub-paths as-is, so no schema/code change was needed). Remaining limit: if the target is not on GitHub or uses a different PR workflow, the logic depending on the `gh` CLI must be reimplemented."
+          "note": "ops.mjs depends on GitHub Flow (added 2026-07-02, resolved 2026-07-03 by transplanting create-pr): previously the automation after the approval marker — push/PR/squash-merge (`/create-pr` skill, `.claude/scripts/create-pr/ops.mjs`) — was not part of this bundle. Since 2026-07-03 the `create-pr` skill itself is transplanted via entry_skills: commit-guard/destructive-git-guard/worktree-session-owner-guard/worktree-shipping-guard name `/create-pr ship-worktree` as the way out in their messages, so without create-pr the only release path for these hooks did not exist in the target (entry_scripts also includes `create-pr/ops.mjs` — join() accepts sub-paths as-is, so no schema/code change was needed). Remaining limit: if the target is not on GitHub or uses a different PR workflow, the logic depending on the `gh` CLI must be reimplemented."
         },
         {
           "id": "create-pr-config-genericized",
@@ -583,7 +583,7 @@
         },
         {
           "id": "create-pr-soft-references",
-          "note": "Soft references in create-pr SKILL.md (added 2026-07-03): create-pr SKILL.md/MANIFEST.json mentions /pre-ship-quality-advisor, code-standards-aligner, final-review, make q.ci-mirror, etc., but these are recommendations or optional Makefile targets — not included in this bundle (hard runtime dependencies only). The core create-pr flow (init/isolate/commit/ship-feature/finalize/verify-plan/ship-worktree/cleanup-worktree) operates normally without them (ops.mjs#cmdInit checks make -n q.ci-mirror first and skips the gate if absent)."
+          "note": "Soft references in create-pr SKILL.md (added 2026-07-03): create-pr SKILL.md, MANIFEST.json and references/quality-tool-choice.md mention code-standards-aligner, final-review, make q.ci-mirror, etc., but these are recommendations or optional Makefile targets — not included in this bundle (hard runtime dependencies only). The core create-pr flow (verify-plan/ship-worktree/cleanup-worktree) operates normally without them."
         },
         {
           "id": "quality-gate-proof-optional",
@@ -722,12 +722,12 @@
     },
     "quality-gate-core": {
       "title": "Quality Gate Core (Quality Check → Verification Loop → Standards Alignment → Pre-Ship Advisor → Final Review, Excluding Orchestrators)",
-      "bundle_version": "1.1",
+      "bundle_version": "1.2",
       "source": {
         "repo": "brief2dev",
-        "commit": "da26d1f96dab963d0eb7b785538a306d7464fc32"
+        "commit": "5c1ea53dda112bbfdec8fc667a6982ffe6f7764f"
       },
-      "transplanted_at": "2026-12-20T11:02:30.650Z",
+      "transplanted_at": "2026-12-24T14:19:06.131Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle quality-gate-core --target <this-project-root> --json",
       "files": [
         {
@@ -738,7 +738,7 @@
         {
           "path": ".claude/skills/code-standards-aligner/SKILL.md",
           "role": "managed",
-          "sha256": "52f200f7e6607b90aaa0a3ed2f072727fc596fb5d55b491dcf24a06f6c34370e"
+          "sha256": "603a9ff2e7960aa763558c77bc5b450972d5f4025142766653dd821c10fbef47"
         },
         {
           "path": ".claude/skills/final-review/MANIFEST.json",
@@ -783,7 +783,7 @@
         {
           "path": ".claude/skills/final-review/references/gstack-review-report-contract.md",
           "role": "managed",
-          "sha256": "46d0e204083c26ca0e1de295eac61312052a9e4f00f2a0654ac9f6dd6e64f688"
+          "sha256": "db86cadad26f87236997f90066ab0376337ba7c8153a3bd7149215421ccd5041"
         },
         {
           "path": ".claude/skills/final-review/references/multi-perspective-protocol.md",
@@ -818,7 +818,7 @@
         {
           "path": ".claude/skills/final-review/SKILL.md",
           "role": "managed",
-          "sha256": "937c9332d605ecf5142325fa331f197fdec253c768b1f38327105739b1ef473f"
+          "sha256": "157b4389784340874c461d5d636aec7f8ee7ded2b8268d6653a052f8f223fb10"
         },
         {
           "path": ".claude/skills/pre-quality-gate/MANIFEST.json",
@@ -829,16 +829,6 @@
           "path": ".claude/skills/pre-quality-gate/SKILL.md",
           "role": "managed",
           "sha256": "1a3dbfa665d4c7008cf79f6446f6dcbecab905990bdbd2dceea31c41ef437cde"
-        },
-        {
-          "path": ".claude/skills/pre-ship-quality-advisor/MANIFEST.json",
-          "role": "managed",
-          "sha256": "4ef4b029c9bf24702c432e2e4e01c3e2eac25fad5c25a0368ba2f3abf2c20ae2"
-        },
-        {
-          "path": ".claude/skills/pre-ship-quality-advisor/SKILL.md",
-          "role": "managed",
-          "sha256": "be12667be30e5ecf7b8ffd22f14c57f2c584530f192964ed3926bf6636562c3d"
         },
         {
           "path": ".claude/skills/verification-loop/MANIFEST.json",
@@ -867,15 +857,11 @@
       "target_notes": [
         {
           "id": "target-makefile-q-family-required",
-          "note": "(2026-08-05: Copy mode automatically derives q.check/q.fix bridge recipes from scripts[typecheck/lint/test/build] in target package.json — including stamp touch. Only when zero scripts can be derived does the manual requirement below remain, in which case report.wiring.readiness.unmet explicitly reports it.) pre-quality-gate requires q.check (mandatory) / q.fix / q.secrets / q.deps-audit targets in the target project's own Makefile to operate (running Makefile targets is the skill's purpose). If absent, define equivalent targets in Makefile (consolidating lint+test+build) or omit pre-quality-gate during transplant. The remaining 4 skills are Makefile-independent: verification-loop/final-review have built-in platform fallback tables when project-config.json is absent; code-standards-aligner/pre-ship-quality-advisor are self-detecting (session modified files, adjacent code patterns, git diff --stat) with zero prerequisites."
+          "note": "(2026-08-05: Copy mode automatically derives q.check/q.fix bridge recipes from scripts[typecheck/lint/test/build] in target package.json — including stamp touch. Only when zero scripts can be derived does the manual requirement below remain, in which case report.wiring.readiness.unmet explicitly reports it.) pre-quality-gate requires q.check (mandatory) / q.fix / q.secrets / q.deps-audit targets in the target project's own Makefile to operate (running Makefile targets is the skill's purpose). If absent, define equivalent targets in Makefile (consolidating lint+test+build) or omit pre-quality-gate during transplant. The remaining 3 skills are Makefile-independent: verification-loop/final-review have built-in platform fallback tables when project-config.json is absent; code-standards-aligner is self-detecting (session modified files, adjacent code patterns, git diff --stat) with zero prerequisites."
         },
         {
           "id": "final-review-deep-reference-make-strings",
           "note": "References in final-review references/final-review-protocol-details.md mention make q.lint/q.test/q.check-architecture, but these are deep-reference examples, not contracts of the main body — SKILL.md dynamically resolves commands via project-config.json. Harmless if target lacks those make targets. Mentions of .brief2dev/ in references/pr-review-protocol.md are also provenance metadata and checklist examples, unrelated to runtime."
-        },
-        {
-          "id": "pre-ship-advisor-cli-fallback",
-          "note": "pre-ship-quality-advisor detects CLI via $CLAUDECODE, recommending /code-review in Claude Code and code-standards-aligner in other CLIs — because the fallback target is included in this bundle, routing resolves internally within the bundle. Mention of /create-pr ship-worktree is a soft trigger description, not a hard dependency (works without git-worktree-isolation bundle)."
         }
       ]
     },
@@ -1124,12 +1110,12 @@
     },
     "dev-discipline-workflow": {
       "title": "Development Discipline Workflow (Brainstorm → Plan → Subagent/Inline Execution → Review → Finish, TDD and Verification Throughout)",
-      "bundle_version": "1.0",
+      "bundle_version": "1.1",
       "source": {
         "repo": "brief2dev",
-        "commit": "60ee1c1321bcd989fdb0c5184a0d61a205752dd5"
+        "commit": "5c1ea53dda112bbfdec8fc667a6982ffe6f7764f"
       },
-      "transplanted_at": "2026-12-19T18:48:54.120Z",
+      "transplanted_at": "2026-12-24T14:18:52.250Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle dev-discipline-workflow --target <this-project-root> --json",
       "files": [
         {
@@ -1243,21 +1229,6 @@
           "sha256": "979daa5683818e4c19d576ddf86184c3af3aee971baf1feeebaf04abed83ec70"
         },
         {
-          "path": ".claude/skills/receiving-code-review/LICENSE.txt",
-          "role": "managed",
-          "sha256": "48df5f75a7846e8e1dfaf99b6d9c20be52eabf0e9d604925c815ab4f7a6aa467"
-        },
-        {
-          "path": ".claude/skills/receiving-code-review/MANIFEST.json",
-          "role": "managed",
-          "sha256": "52be13bb30d27717fa539fbcdd6ea00005d68a035a6cc41bd5f602bc0d85399f"
-        },
-        {
-          "path": ".claude/skills/receiving-code-review/SKILL.md",
-          "role": "managed",
-          "sha256": "d5194502139f3fbefe32fec579fcfb4eac17dc350cef6a4b09849b1a78bcb461"
-        },
-        {
           "path": ".claude/skills/requesting-code-review/LICENSE.txt",
           "role": "managed",
           "sha256": "48df5f75a7846e8e1dfaf99b6d9c20be52eabf0e9d604925c815ab4f7a6aa467"
@@ -1265,7 +1236,7 @@
         {
           "path": ".claude/skills/requesting-code-review/MANIFEST.json",
           "role": "managed",
-          "sha256": "c55eba67e5a3be12d2c6ba6517352e75ea63e889e69526bb37f4e4f8cd7c7e85"
+          "sha256": "8cc0ae8e8644a414de2b416480b0c05afa34da9c01c198a2b593d65452bb74cd"
         },
         {
           "path": ".claude/skills/requesting-code-review/references/code-reviewer.md",
@@ -1273,9 +1244,14 @@
           "sha256": "5728e35732dc396352997b87082787581b148ce10553c8b28d741fe3fa32d1ac"
         },
         {
+          "path": ".claude/skills/requesting-code-review/references/receiving-feedback.md",
+          "role": "managed",
+          "sha256": "9f7e15a5aeb78fa387f622589f5811d740187c8c86563cfa7ab4ede04531ea78"
+        },
+        {
           "path": ".claude/skills/requesting-code-review/SKILL.md",
           "role": "managed",
-          "sha256": "5c7c2b6c3bb247c6bf3062bce859dc0990dc66a58e8d0c57a290db1b3dc80f04"
+          "sha256": "f53cb172679e74c4db2387b79108d45f1c412e1d6721001aa76bba6025ffe1da"
         },
         {
           "path": ".claude/skills/subagent-driven-development/LICENSE.txt",

@@ -62,7 +62,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 
 import { loadWorktreePolicy, trunkBranches } from './trunk-branch.mjs';
-import { atomicWriteJson, shellQuote } from './utils.mjs';
+import { atomicWriteJson, hookCommandLine, shellQuote } from './utils.mjs';
 import { resolveWorktreeRoot } from './worktree-path.mjs';
 import { inferBranchFromWorktreePath, resolveWorktreeTestLockPath } from './worktree-plan-path.mjs';
 
@@ -114,7 +114,7 @@ function orchestratesEditHooks(settings) {
   return (settings?.hooks?.PreToolUse ?? []).some(
     (g) =>
       /(^|\|)(Edit|Write)(\||$)/.test(g?.matcher ?? '') &&
-      (g.hooks ?? []).some((h) => typeof h?.command === 'string' && h.command.includes('hook-orchestrator.mjs')),
+      (g.hooks ?? []).some((h) => hookCommandLine(h).includes('hook-orchestrator.mjs')),
   );
 }
 

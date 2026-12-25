@@ -14,6 +14,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { hookCommandLine } from '../../../.cli/lib/utils.mjs';
 
 const DEFAULT_TIMEOUT_SEC = 60;
 
@@ -40,7 +41,7 @@ function matchesBash(matcher) {
  * command it would have skipped only costs time, while reimplementing the permission-rule syntax is
  * a second parser to keep in step.
  *
- * @returns {{ command: string, timeoutSec: number }[]}
+ * @returns {{ command: string, args?: string[], timeoutSec: number }[]} `args` only for an exec-form hook.
  */
 export function bashHookCommands(settings) {
   const out = [];
@@ -49,7 +50,11 @@ export function bashHookCommands(settings) {
     for (const h of entry.hooks ?? []) {
       if (h.type && h.type !== 'command') continue;
       if (typeof h.command !== 'string') continue;
-      out.push({ command: h.command, timeoutSec: h.timeout ?? DEFAULT_TIMEOUT_SEC });
+      out.push({
+        command: h.command,
+        ...(Array.isArray(h.args) ? { args: h.args } : {}),
+        timeoutSec: h.timeout ?? DEFAULT_TIMEOUT_SEC,
+      });
     }
   }
   return out;
@@ -92,6 +97,16 @@ function outputVerdict(stdout) {
   return { allowed: true };
 }
 
+// Same two forms as Claude Code: `args` present → the program is spawned directly with the placeholder
+// filled in as plain text; absent → the string goes to a shell, which expands the variable itself.
+// Source: https://code.claude.com/docs/en/hooks.md ("Exec form and shell form")
+function runHook(h, options, projectDir, spawn) {
+  // eslint-disable-next-line no-restricted-syntax -- Claude Code starts this form with sh, so this does too
+  if (!h.args) return spawn(h.command, { ...options, shell: true });
+  const fill = (s) => String(s).replaceAll('${CLAUDE_PROJECT_DIR}', () => projectDir);
+  return spawn(fill(h.command), h.args.map(fill), options);
+}
+
 const verdictOf = (r) => exitVerdict(r) ?? outputVerdict(r.stdout);
 
 /**
@@ -107,16 +122,9 @@ export function evaluateBashHooks({ command, cwd, projectDir, env, hooks, spawn 
   });
   const hookEnv = hookEnvironment(env, projectDir);
   for (const h of hooks) {
-    const r = spawn(h.command, {
-      input,
-      cwd,
-      env: hookEnv,
-      shell: true,
-      encoding: 'utf-8',
-      timeout: h.timeoutSec * 1000,
-    });
-    const v = verdictOf(r);
-    if (!v.allowed) return { allowed: false, hook: h.command, reason: v.reason };
+    const options = { input, cwd, env: hookEnv, encoding: 'utf-8', timeout: h.timeoutSec * 1000 };
+    const v = verdictOf(runHook(h, options, projectDir, spawn));
+    if (!v.allowed) return { allowed: false, hook: hookCommandLine(h), reason: v.reason };
   }
   return { allowed: true };
 }

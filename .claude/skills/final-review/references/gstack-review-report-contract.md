@@ -3,7 +3,7 @@
 > **Purpose**: Structurally blocks the failure mode where "verdicts are rendered but unresolved decisions remain silently buried in prose" via 2 contracts: ① Report final line sentinel, ② Staleness notation between review timestamp and current HEAD.
 > **Transplanted from**: gstack v1.60.2, 2026-07-17 (`plan-devex-review/sections/review-sections.md` — identical logic repeated across `plan-ceo-review`, `plan-eng-review`, `plan-design-review`).
 > **Adaptation**: Native — gstack writes `GSTACK REVIEW REPORT` to plan files with a trailing sentinel, whereas `final-review` is a Read-Only skill (SKILL.md `## Not For / Boundaries`). This contract adapts the rule to the **final line of the conversational output (Review Summary)**.
-> **Activation**: All verdict outputs in `final-review` (Go / Conditional Go / No-Go), and downstream verdict outputs in `pre-quality-gate` / `pre-ship-quality-advisor`.
+> **Activation**: All verdict outputs in `final-review` (Go / Conditional Go / No-Go), and downstream verdict outputs in `pre-quality-gate`.
 
 ---
 
@@ -71,7 +71,7 @@ Or when unresolved items remain due to Blockers/Next Actions:
 
 **Discipline**: The sentinel may **overlap in content** with the `Next Actions` row in the `## Review Summary` table. Overlap is expected (exposing unresolved items at two layers: table for routing, sentinel for grep-friendly presence). The sentinel must never invent new items absent from the table, and must reflect unresolved items without truncation.
 
-### Reuse in `pre-quality-gate` / `pre-ship-quality-advisor`
+### Reuse in `pre-quality-gate`
 
 This sentinel contract is a shared convention reusable across **all skills emitting final verdicts in prose**.
 
