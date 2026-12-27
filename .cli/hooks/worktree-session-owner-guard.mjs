@@ -22,7 +22,8 @@
  *   The old Layer 2 denied whenever the owner differed and advised "delegate to the session that
  *   created this worktree". Once that session was gone there was nobody to delegate to, and the only
  *   way out was hand-editing the sidecar — the worktree stayed blocked forever. With a lease a live
- *   session is still blocked, and an abandoned worktree frees itself after the TTL.
+ *   session is still blocked, and an abandoned worktree frees itself after the TTL (2 hours, or 10
+ *   minutes when the owner's process is confirmed gone).
  *   TTL and renewal rules SSOT: `.cli/lib/worktree-owner-lease.mjs`.
  *
  *   Deleting Layer 2 would be a smaller change, but it would leave the **default setup unguarded**:
@@ -251,10 +252,16 @@ function liveLeaseDenyMessage(lease, { relRoot, action, sessionId }) {
       `so it will not expire by waiting. Check the system time first.`
     : `  → Work in your own worktree. If that session has stopped, the lease expires on its own and ` +
       `this worktree becomes editable here with no manual step — do not hand-edit .session-owner.`;
+  const remaining = formatLeaseRemaining(lease.ageMs, lease.ttlMs);
+  const state = lease.skewed
+    ? 'recorded time is in the future — will not expire'
+    : lease.ownerGone
+      ? `its process is gone; ${remaining}`
+      : remaining;
   return (
     `[Session Owner Guard] Live foreign-session lease on worktree — ${action} blocked: ${relRoot}\n\n` +
     `This worktree is leased by another session (owner=${lease.owner.slice(0, 12)}…), ` +
-    `and that lease is still active (${lease.skewed ? 'recorded time is in the future — will not expire' : formatLeaseRemaining(lease.ageMs)}).\n` +
+    `and that lease is still active (${state}).\n` +
     `The current session (${sessionId.slice(0, 12)}…) may only edit/commit worktrees whose lease it holds (R-CM-036 Layer 2).\n` +
     escape
   );

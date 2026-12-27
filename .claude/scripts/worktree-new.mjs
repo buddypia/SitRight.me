@@ -20,8 +20,16 @@
  *   6) JSON report: { ok, branch, base, base_sha, worktree_path, plan_path,
  *                   actions: [...], warnings: [...] }
  *
+ * `--remote` brings in a branch that is already on origin instead of branching from the base: a cloud
+ *   session (Claude web, Cursor, Codex) pushes `claude/*`, `cursor/*` or `codex/*` and opens its PR from
+ *   it, with no local worktree. Step 3 then fetches that branch and checks out the same name, tracking
+ *   it, so the usual steps (review, marker, `ops.mjs ship-worktree`) push to that branch and merge that
+ *   PR, and leave their ledger row. Before this, the only ways were a replacement branch and PR, or a
+ *   raw `gh pr merge` that skipped the ledger (2026-12).
+ *
  * Usage:
  *   node .claude/scripts/worktree-new.mjs --branch feature/<task>
+ *   node .claude/scripts/worktree-new.mjs --branch claude/<name> --remote
  *   node .claude/scripts/worktree-new.mjs --branch fix/<bug> --base main
  *   node .claude/scripts/worktree-new.mjs --branch feature/<task> --dry-run
  *
@@ -38,6 +46,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, realpathSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { KNOWN_BRANCH_PREFIXES } from '../../.cli/lib/worktree-plan-path.mjs';
 import { readConfiguredShipBaseBranch, resolveShipBaseBranchStrict } from '../../.cli/lib/ship-base-branch.mjs';
 import { INHERITED_REPOSITORY_POINTERS, withoutInheritedRepository, isDirectInvocation } from '../../.cli/lib/utils.mjs';
 import { syncToolchain } from './lib/toolchain.mjs';
@@ -46,27 +55,31 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const REPO_ROOT = resolve(__dirname, '../..');
 
-const KNOWN_BRANCH_PREFIXES = ['feature', 'fix', 'hotfix', 'chore', 'refactor', 'docs', 'test'];
+/** Names a new branch may start with. `--remote` accepts every name the path resolvers know. */
+const NEW_BRANCH_PREFIXES = ['feature', 'fix', 'hotfix', 'chore', 'refactor', 'docs', 'test'];
 
 /* ============================================================
  * CLI parsing
  * ============================================================ */
 
+const VALUE_FLAGS = { '--branch': 'branch', '-b': 'branch', '--base': 'base', '--path': 'path', '-p': 'path' };
+const SWITCHES = {
+  '--remote': { remote: true },
+  '--dry-run': { dryRun: true },
+  '--no-json': { json: false },
+  '--help': { help: true },
+  '-h': { help: true },
+};
+
 function parseArgs(argv) {
   // base=null → CLI entry point auto-detects via detectDefaultBase() (create-pr base_branch, then origin/HEAD).
   // Explicit --base is used as-is. Direct runWorktreeNew invocation defaults to 'main'.
-  const args = { branch: null, base: null, dryRun: false, path: null, json: true };
+  const args = { branch: null, base: null, dryRun: false, path: null, json: true, remote: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--branch' || a === '-b') args.branch = argv[++i] || null;
-    else if (a === '--base') args.base = argv[++i] || null;
-    else if (a === '--path' || a === '-p') args.path = argv[++i] || null;
-    else if (a === '--dry-run') args.dryRun = true;
-    else if (a === '--no-json') args.json = false;
-    else if (a === '--help' || a === '-h') args.help = true;
-    else if (a.startsWith('-')) {
-      throw new Error(`Unknown option: ${a}`);
-    }
+    if (Object.hasOwn(VALUE_FLAGS, a)) args[VALUE_FLAGS[a]] = argv[++i] || null;
+    else if (Object.hasOwn(SWITCHES, a)) Object.assign(args, SWITCHES[a]);
+    else if (a.startsWith('-')) throw new Error(`Unknown option: ${a}`);
   }
   return args;
 }
@@ -74,10 +87,12 @@ function parseArgs(argv) {
 const HELP = `worktree-new.mjs — Worktree freshness enforcement standard entry point
 
 Usage:
-  node .claude/scripts/worktree-new.mjs --branch <name> [--base main] [--path <dir>] [--dry-run]
+  node .claude/scripts/worktree-new.mjs --branch <name> [--remote] [--base main] [--path <dir>] [--dry-run]
 
 Options:
   --branch, -b <name>   Branch name (required). Recommended format: feature/<task> / fix/<bug>.
+  --remote              Bring in a branch that is already on origin, such as the claude/<name> branch of a
+                        PR a cloud session opened. Shipping the worktree merges that same PR.
   --base <name>         Base branch (default: create-pr base_branch; if unset, origin/HEAD → main → master).
                         Used for fetch + worktree base. Uses local <base> if origin is absent.
   --path, -p <dir>      Worktree path (default: .worktrees/<branch>).
@@ -376,10 +391,68 @@ export function validateBranch(branch) {
     return `invalid branch: "${branch}"`;
   }
   const first = branch.split('/')[0];
-  if (!KNOWN_BRANCH_PREFIXES.includes(first)) {
-    return `branch should start with one of ${KNOWN_BRANCH_PREFIXES.join('|')}/ (got "${first}/")`;
+  if (!NEW_BRANCH_PREFIXES.includes(first)) {
+    const known = KNOWN_BRANCH_PREFIXES.includes(first)
+      ? '. If another session already pushed this branch, add --remote (make wt.new BR=<branch> REMOTE=1)'
+      : '';
+    return `branch should start with one of ${NEW_BRANCH_PREFIXES.join('|')}/ (got "${first}/")${known}`;
   }
   return null;
+}
+
+/**
+ * Validate the name of a branch brought in from origin. The name cannot be changed, because the PR hangs
+ * on it, so only names whose worktree path the resolvers read back are taken: a known prefix and exactly
+ * one more segment (`worktree-path.mjs`). Any other name would split the worktree's mailbox in two. The
+ * second segment has no shell metacharacters, because the name comes from origin and the messages here
+ * put it into commands to copy.
+ */
+export function validateRemoteBranch(branch) {
+  if (!branch || typeof branch !== 'string') return 'branch is required';
+  if (branch.includes('..') || !/^\w[\w-]*\/\w[\w.+@-]*$/.test(branch)) {
+    return `invalid remote branch: "${branch}" (expected <prefix>/<name>)`;
+  }
+  const prefix = branch.split('/')[0];
+  if (!KNOWN_BRANCH_PREFIXES.includes(prefix)) {
+    return (
+      `a remote branch should start with one of ${KNOWN_BRANCH_PREFIXES.join('|')}/ (got "${prefix}/"). ` +
+      'Move its commits to a new worktree instead: make wt.new BR=fix/<task>, then ' +
+      `git -C <worktree> fetch origin ${branch} and git -C <worktree> merge FETCH_HEAD`
+    );
+  }
+  return null;
+}
+
+/**
+ * Fetches `origin/<branch>` and says how a local branch of that name stands to it.
+ *
+ * @returns {{error: string}|{ref: string, local: 'absent'|'current'|'behind'|'ahead'}}
+ */
+export function fetchRemoteBranch(branch, cwd, gitFn = defaultGitFn) {
+  const ref = `refs/remotes/origin/${branch}`;
+  try {
+    gitFn(['fetch', 'origin', `+refs/heads/${branch}:${ref}`], { cwd, timeout: 60_000 });
+  } catch (e) {
+    const detail = (e.stderr || e.message || '').toString().trim();
+    return {
+      error:
+        `fetch origin ${branch} failed: ${detail}. ` +
+        'A branch that was merged and deleted, or that lives in a fork, is not on origin.',
+    };
+  }
+  if (!localBranchExists(branch, cwd, gitFn)) return { ref, local: 'absent' };
+  const local = `refs/heads/${branch}`;
+  const localInRemote = isAncestor(local, ref, cwd, gitFn);
+  const remoteInLocal = isAncestor(ref, local, cwd, gitFn);
+  if (!localInRemote && !remoteInLocal) {
+    return {
+      error:
+        `local branch "${branch}" and origin/${branch} each have commits the other lacks, so pushing would be ` +
+        'refused. Reconcile them first; nothing was changed.',
+    };
+  }
+  if (localInRemote && remoteInLocal) return { ref, local: 'current' };
+  return { ref, local: localInRemote ? 'behind' : 'ahead' };
 }
 
 /**
@@ -476,6 +549,7 @@ export function runWorktreeNew(opts) {
     branch,
     base = 'main',
     path: explicitPath = null,
+    remote = false,
     dryRun = false,
     cwd = REPO_ROOT,
     gitFn = defaultGitFn,
@@ -498,7 +572,7 @@ export function runWorktreeNew(opts) {
     dry_run: dryRun,
   };
 
-  const branchErr = validateBranch(branch);
+  const branchErr = remote ? validateRemoteBranch(branch) : validateBranch(branch);
   if (branchErr) {
     result.errors.push(branchErr);
     return result;
@@ -521,6 +595,11 @@ export function runWorktreeNew(opts) {
   const originExists = remoteExists('origin', cwd, gitFn);
   // Settled after step 2, which may fast-forward local <base>.
   let baseRef = originExists ? `origin/${base}` : base;
+
+  if (remote && !originExists) {
+    result.errors.push(`--remote needs an 'origin' remote, and this repository has none.`);
+    return result;
+  }
 
   // Origin absent + local base branch absent → cannot proceed.
   if (!originExists && !localBranchExists(base, cwd, gitFn)) {
@@ -622,6 +701,16 @@ export function runWorktreeNew(opts) {
       `worktree already registered at ${wtPathRel} on branch ${branch} (skipped add — idempotent).`,
     );
     result.actions.push('skip git worktree add (idempotent)');
+    if (remote && !dryRun) {
+      // Another session may be working in it, so it is told about new commits, never moved.
+      const state = fetchRemoteBranch(branch, cwd, gitFn);
+      if (state.error) result.warnings.push(state.error);
+      if (state.local === 'behind') {
+        result.warnings.push(
+          `origin/${branch} has commits this worktree lacks: git -C ${wtPathRel} pull --ff-only origin ${branch}`,
+        );
+      }
+    }
   } else if (matchingWtForPath) {
     result.errors.push(
       `path ${wtPathRel} is already registered as a worktree for another branch (${matchingWtForPath.branch}). ` +
@@ -634,6 +723,8 @@ export function runWorktreeNew(opts) {
         `Only one worktree per branch is allowed — use a different path or clean up the existing worktree.`,
     );
     return result;
+  } else if (remote) {
+    if (!addRemoteBranchWorktree({ branch, wtPathRel, wtPathAbs, cwd, gitFn, dryRun, result })) return result;
   } else if (localBranchExists(branch, cwd, gitFn)) {
     // Local branch already exists — check ancestor relationship before adding.
     if (!isAncestor(baseRef, branch, cwd, gitFn)) {
@@ -671,6 +762,8 @@ export function runWorktreeNew(opts) {
     }
   }
 
+  if (remote && !dryRun) reportRemoteBranchState({ branch, base, baseRef, wtPathRel, cwd, gitFn, result });
+
   // Step 4: worktree-init.mjs chain
   const initScript = join(cwd, '.claude/scripts/worktree-init.mjs');
   if (!existsFn(initScript)) {
@@ -696,6 +789,70 @@ export function runWorktreeNew(opts) {
 
   result.ok = true;
   return result;
+}
+
+/**
+ * Step 3 under `--remote`: a worktree on `origin/<branch>`, tracking it. A local branch left from an
+ * earlier round is moved forward to origin when it only lacks commits, and kept when it has more.
+ *
+ * @returns {boolean} true=continue, false=STOP (the reason is in result.errors)
+ */
+function addRemoteBranchWorktree({ branch, wtPathRel, wtPathAbs, cwd, gitFn, dryRun, result }) {
+  result.actions.push(`git worktree add ${wtPathRel} on origin/${branch}`);
+  if (dryRun) return true;
+  const remote = fetchRemoteBranch(branch, cwd, gitFn);
+  if (remote.error) {
+    result.errors.push(remote.error);
+    return false;
+  }
+  const target = remote.local === 'absent' ? ['--track', '-b', branch, wtPathAbs, remote.ref] : [wtPathAbs, branch];
+  try {
+    gitFn(['worktree', 'add', '--quiet', ...target], { cwd, timeout: WORKTREE_ADD_TIMEOUT_MS });
+  } catch (e) {
+    result.errors.push(describeWorktreeAddFailure(e, branch));
+    return false;
+  }
+  if (remote.local === 'behind') {
+    try {
+      gitFn(['merge', '--ff-only', remote.ref], { cwd: wtPathAbs, timeout: WORKTREE_ADD_TIMEOUT_MS });
+      result.actions.push(`moved the existing local ${branch} forward to origin/${branch}`);
+    } catch (e) {
+      result.errors.push(
+        `could not move local ${branch} forward to origin/${branch}: ${(e.stderr || e.message || '').toString().trim()}`,
+      );
+      return false;
+    }
+  }
+  if (remote.local === 'ahead') {
+    result.warnings.push(`local ${branch} has commits origin/${branch} lacks; kept as it is, and shipping pushes them.`);
+  }
+  return true;
+}
+
+/**
+ * How far the brought-in branch is from its base. The approval and the recorded checks are bound to the
+ * diff they saw, and ship merges the base before it pushes, so a stale branch is cheapest to update first.
+ */
+function reportRemoteBranchState({ branch, base, baseRef, wtPathRel, cwd, gitFn, result }) {
+  const count = (range) => {
+    try {
+      return parseInt(gitFn(['rev-list', '--count', range], { cwd }).trim() || '0', 10);
+    } catch {
+      return 0;
+    }
+  };
+  const local = `refs/heads/${branch}`;
+  if (count(`${baseRef}..${local}`) === 0) {
+    result.warnings.push(`${branch} has no commit that ${base} lacks — there is nothing to ship.`);
+    return;
+  }
+  const behind = count(`${local}..${baseRef}`);
+  if (behind > 0) {
+    result.warnings.push(
+      `${branch} is ${behind} commit(s) behind ${base}. Merge it before you review and record checks: ` +
+        `git -C ${wtPathRel} merge --no-edit ${baseRef.replace(/^refs\/heads\//, '')}`,
+    );
+  }
 }
 
 /**
@@ -811,6 +968,7 @@ if (isDirectInvocation(import.meta.url)) {
     branch: args.branch,
     base,
     path: args.path,
+    remote: args.remote,
     dryRun: args.dryRun,
     cwd: mainRoot,
   });

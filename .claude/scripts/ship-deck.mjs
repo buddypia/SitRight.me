@@ -34,7 +34,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -160,6 +160,44 @@ function resolveBaseRef(worktreePath, explicitBase) {
   return candidates[0];
 }
 
+/**
+ * Resolves --worktree. A relative path is read from the caller's cwd first — the shell convention a
+ * session running inside its worktree relies on (`--worktree .`) — and falls back to the main root for
+ * the documented `.worktrees/<branch>` form typed from the main checkout. Resolving every relative path
+ * against the main root sent `--worktree .` to the main checkout: the deck measured an empty diff and
+ * failed with "not in the changeset" for files the branch plainly changed (2026-12-15).
+ *
+ * @param {string} arg
+ * @param {string} mainRoot
+ * @param {{ cwd?: string, existsFn?: (p: string) => boolean }} [opts]
+ * @returns {string}
+ */
+export function resolveWorktreeArg(arg, mainRoot, { cwd = process.cwd(), existsFn = existsSync } = {}) {
+  if (isAbsolute(arg)) return arg;
+  const fromCwd = resolve(cwd, arg);
+  return existsFn(fromCwd) ? fromCwd : resolve(mainRoot, arg);
+}
+
+/**
+ * True when the path is the main checkout itself. Its diff against the base is empty and its branch
+ * cannot be inferred from the path, so a deck built from it is never review material for a worktree.
+ *
+ * @param {string} worktreePath
+ * @param {string} mainRoot
+ * @param {(p: string) => string} [realpathFn]
+ * @returns {boolean}
+ */
+export function isMainCheckout(worktreePath, mainRoot, realpathFn = realpathSync) {
+  const real = (p) => {
+    try {
+      return realpathFn(p);
+    } catch {
+      return resolve(p);
+    }
+  };
+  return real(worktreePath) === real(mainRoot);
+}
+
 function fail(message) {
   process.stderr.write(`[ship-deck] ${message}\n`);
   process.exit(1);
@@ -265,8 +303,14 @@ function main() {
   const mainRoot = resolveMainRoot();
   if (!mainRoot) fail('Called outside git repo — failed to resolve main root');
 
-  const worktreePath = isAbsolute(args.worktree) ? args.worktree : resolve(mainRoot, args.worktree);
+  const worktreePath = resolveWorktreeArg(args.worktree, mainRoot);
   if (!existsSync(worktreePath)) fail(`worktree does not exist: ${worktreePath}`);
+  if (isMainCheckout(worktreePath, mainRoot)) {
+    fail(
+      `--worktree resolved to the main checkout (${worktreePath}), not a worktree — its diff is empty. ` +
+        'Pass the worktree path: an absolute path, `.` from inside the worktree, or .worktrees/<branch> from the main checkout',
+    );
+  }
 
   const branch = args.branch || inferBranchFromWorktreePath(worktreePath);
   if (!branch) fail('Failed to infer branch — specify with --branch');

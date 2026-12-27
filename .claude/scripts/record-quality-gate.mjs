@@ -51,10 +51,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import {
-  resolveWorktreeQualityGatePath,
-  inferBranchFromWorktreePath,
-} from '../../.cli/lib/worktree-plan-path.mjs';
+import { resolveWorktreeQualityGatePath } from '../../.cli/lib/worktree-plan-path.mjs';
 import { validateQualityGateRecord, resolveHeadShaResult } from './lib/worktree-quality-gate.mjs';
 import { writeJsonAtomicSync } from './lib/atomic-fs.mjs';
 import {
@@ -119,11 +116,10 @@ export function recordQualityGate(worktreePath, branch, record, execFn = undefin
 /**
  * Resolves the CLI target to the worktree that receives the PROOF.
  *
- * A branch or `.worktrees/` path resolves under `.worktrees/`. An absolute path to an existing
- * directory elsewhere is a worktree kept outside `.worktrees/`: its PROOF is keyed by the branch
- * `pre-ship-steps` infers from that path, otherwise the step check never finds it. Only absolute
- * paths to a git worktree take this route — a relative one is indistinguishable
- * from a branch, and a non-git directory would get a PROOF without head_sha that can never go stale.
+ * An absolute path is the worktree itself, in or outside `.worktrees/` and in whichever repository: its
+ * PROOF is keyed by the branch `pre-ship-steps` infers from that path, otherwise the step check never finds
+ * it. It must be a git worktree — another directory would get a PROOF without head_sha that can never go
+ * stale. Anything else is a branch, a relative path included (the two are indistinguishable).
  * The path is normalized as pre-ship-steps does, so `wt/.` and `x/../wt` key the same as `wt`.
  *
  * @param {string} mainRoot
@@ -132,13 +128,12 @@ export function recordQualityGate(worktreePath, branch, record, execFn = undefin
  */
 export function resolveProofTarget(mainRoot, target) {
   const branch = resolveBranch(target);
-  const worktreePath = branch && resolveWorktreeDir(mainRoot, branch);
-  if (worktreePath) return { worktreePath, branch };
-  if (!isAbsolute(target)) return null;
-  const abs = resolve(target);
-  if (!existsSync(join(abs, '.git'))) return null;
-  return { worktreePath: abs, branch: inferBranchFromWorktreePath(abs) };
-  return null;
+  if (isAbsolute(target)) {
+    const worktreePath = resolve(target);
+    return existsSync(join(worktreePath, '.git')) ? { worktreePath, branch } : null;
+  }
+  const worktreePath = resolveWorktreeDir(mainRoot, branch);
+  return worktreePath ? { worktreePath, branch } : null;
 }
 
 function fail(message) {

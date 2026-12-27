@@ -218,9 +218,10 @@ export function readQualityGateRecord(worktreePath, branch = null) {
 // busy. That surfaced as two retry-passed tests in `worktree-quality-gate.test.mjs` and blocked
 // push via the R-CM-041 strict flaky audit. Waiting longer is the correct response for a read that
 // cannot fail slowly for any reason other than scheduling delay; no judgement threshold moves with
-// this number (R-CM-041 Rule 5/6). Worst case is 30s, reached only when the box is saturated —
+// this number (R-CM-041 Rule 5/6). Raised 10s → 60s on 2026-12-23 for the same reason: at load 521
+// all three 10s attempts expired. Worst case is 3 min, reached only when the box is saturated —
 // exactly the case where refusing early is the wrong answer.
-const HEAD_SHA_TIMEOUT_MS = 10_000;
+const HEAD_SHA_TIMEOUT_MS = 60_000;
 
 // `git rev-parse HEAD` is a pure file read — no network, no lock, no worktree scan. An expired
 // timeout therefore means "not answered yet", never "answered: nothing there". Retrying is the

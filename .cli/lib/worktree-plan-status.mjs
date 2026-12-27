@@ -39,8 +39,17 @@ const UNCHECKED_RE = new RegExp(
   'gm',
 );
 
+/**
+ * The template's Goal placeholder. While it is still there nobody filled the plan in, so it counts as an
+ * open item: the template carries no checkboxes of its own that would otherwise say so.
+ */
+export const PLAN_GOAL_PLACEHOLDER =
+  '(Required — Single sentence describing the objective achieved in this worktree)';
+
 export function parseUncheckedPlanItems(content) {
-  return stripIgnoredPlanSections(content).match(UNCHECKED_RE) || [];
+  const text = stripIgnoredPlanSections(content);
+  const unfilled = text.split('\n').some((line) => line.trim().startsWith(PLAN_GOAL_PLACEHOLDER));
+  return [...(unfilled ? [PLAN_GOAL_PLACEHOLDER] : []), ...(text.match(UNCHECKED_RE) || [])];
 }
 
 export function readWorktreePlanChecklistStatus(worktreePath, branch = null, opts = {}) {

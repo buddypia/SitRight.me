@@ -27,10 +27,14 @@ export function defaultGit(cwd, args, { encoding = 'utf-8' } = {}) {
   // the only record of where an edit sits (see `resolveReviewDiffId`).
   delete env.GIT_DIFF_OPTS;
   // stderr ignore: prevents fail-open git error text from leaking into hook stderr
-  return execFileSync('git', ['-C', cwd, ...args], {
+  // Paths as they are on disk: git quotes a non-ASCII name by default, and `"src/…` is in no area and
+  // matches no policy pattern.
+  return execFileSync('git', ['-C', cwd, '-c', 'core.quotePath=false', ...args], {
     encoding,
     stdio: ['ignore', 'pipe', 'ignore'],
     env,
+    // Node stops at 1 MB otherwise, and one regenerated content file makes a larger diff than that.
+    maxBuffer: 256 * 1024 * 1024,
   });
 }
 

@@ -8,7 +8,9 @@
  * **The lock is git history, not a file the agent can edit** (adversarial review 2026-09-07). On any
  * non-trunk branch every test file *added* by a **red commit** — a commit whose changed files are all test
  * files — is locked (`git log --diff-filter=A <trunk>..HEAD`, then `diff-tree` per candidate) — there is no
- * state to forge, delete or forget to write. A test added in the same commit as the code it covers is not a
+ * state to forge, delete or forget to write. A reset takes a commit off HEAD, so the branch's reflog, which
+ * git writes by itself, is read as well (`tests/unit/test-lock-reset.test.mjs`).
+ * A test added in the same commit as the code it covers is not a
  * red commit and is not locked: it is the fix author's own test, so weakening it is for the independent
  * reviewer to see - no mechanical check here (known limit). A branch that merges a stale local trunk can also
  * lock the trunk's own red commits (the base is `origin/<trunk>` when fetched). The lock does not depend on the branch name: it used to apply to
@@ -35,7 +37,8 @@
  *                  `isEditLockEnforced(root)` answers which case applies; anything that tells the agent
  *                  what is blocked asks it rather than assuming.
  *   - commit time  `.cli/hooks/commit-guard.mjs` PreToolUse Bash `git commit` → DENY when a locked file
- *                  is modified / deleted / renamed in the index or working tree, **or when the test runner
+ *                  is modified / deleted / renamed in the index or working tree, when a reset made it a new
+ *                  file again and it is not the locked one any more, **or when the test runner
  *                  config would stop running it**. This is what closes the `sed -i` / `rm` / `git mv` hole
  *                  and the "leave the file alone, exclude it from the run" hole: whatever tool did it, it
  *                  cannot be committed (adversarial review finding #3, 2026-09-07).
@@ -58,7 +61,7 @@
  * port is tracked as follow-up debt in the PR that introduced this file.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 
 import { loadWorktreePolicy, trunkBranches } from './trunk-branch.mjs';
@@ -284,6 +287,9 @@ export function resolveDerivedBase(gitFn, trunks) {
   return null;
 }
 
+/** A path as `--name-only` prints it: C-quoted when it holds a non-ASCII byte (`core.quotePath`), a quote or a control byte. */
+const plainPath = (line) => (line[0] === '"' ? splitPathField(line)[0] : line.replace(/\\/g, '/'));
+
 /** Parses `git log --diff-filter=A --name-only --format=%H` into `[{path, sha}]`. */
 export function parseAddedLog(text) {
   const out = [];
@@ -292,7 +298,7 @@ export function parseAddedLog(text) {
     const line = raw.trim();
     if (!line) continue;
     if (/^[0-9a-f]{40}$/.test(line)) sha = line;
-    else out.push({ path: line.replace(/\\/g, '/'), sha });
+    else out.push({ path: plainPath(line), sha });
   }
   return out;
 }
@@ -308,36 +314,74 @@ export function isRedCommit(gitFn, sha, { unknown = false } = {}) {
   const out = gitFn(`diff-tree --no-commit-id --name-only -r --no-renames --root ${shellQuote(sha)}`);
   if (out == null) return unknown;
   const files = String(out).split('\n').map((l) => l.trim()).filter(Boolean);
-  return files.length > 0 && files.every((f) => isTestFilePath(f.replace(/\\/g, '/')));
+  return files.length > 0 && files.every((f) => isTestFilePath(plainPath(f)));
+}
+
+const shaLines = (out) => String(out ?? '').split('\n').map((l) => l.trim()).filter((l) => /^[0-9a-f]{40}$/.test(l));
+
+/**
+ * Every commit the checked-out branch has pointed at, newest first. A reset or an amend takes a red commit off HEAD but
+ * not out of this list, and both are ways to tidy commits, so the lock must not end there. The branch is asked of git:
+ * the name guessed from the folder is another branch's after `git switch` or `git branch -m`. Empty on a detached HEAD
+ * or without a reflog: the commits on the branch still lock.
+ */
+function reflogTips(gitFn) {
+  const ref = gitFn('symbolic-ref -q HEAD');
+  return ref ? [...new Set(shaLines(gitFn(`log -g --format=%H ${shellQuote(ref)} --`)))] : [];
+}
+
+/**
+ * Marks the entries whose red commit is no longer in HEAD's history (`dropped`), and leaves out those that came back
+ * through the trunk: the branch now stands on a trunk commit that added the file after the red one, so the test shipped
+ * (a squash merge copies it under a new sha), and what the trunk does to it later is not this branch rewriting it.
+ * Up to the merge base only: a file the trunk added and this branch has not taken in says nothing about this branch.
+ */
+function withoutShipped(entries, { gitFn, base }) {
+  const shas = [...new Set(entries.map((e) => e.sha))];
+  if (shas.length === 0) return entries;
+  const dropped = new Set(shaLines(gitFn(`rev-list ${shas.map(shellQuote).join(' ')} --not HEAD`)));
+  const taken = dropped.size > 0 ? gitFn(`merge-base HEAD ${shellQuote(base)}`) : null;
+  const shipped = new Map(shas.filter((sha) => taken && dropped.has(sha)).map((sha) => {
+    const paths = entries.filter((e) => e.sha === sha).map((e) => shellQuote(e.path)).join(' ');
+    const out = gitFn(`log --no-renames --diff-filter=A --name-only --format=%H ${shellQuote(`${sha}..${taken}`)} -- ${paths}`);
+    return [sha, new Set(parseAddedLog(out).map((e) => e.path))];
+  }));
+  return entries
+    .filter((e) => !shipped.get(e.sha)?.has(e.path))
+    .map((e) => (dropped.has(e.sha) ? { ...e, dropped: true } : e));
 }
 
 /**
  * Test files added by red commits (commits that change only test files) on this branch since it left the
- * trunk. Empty on a trunk branch, without git, or when no trunk ref can be found (fail-open — the manual
- * ledger still applies). The branch name does not matter: the red commit is the lock, not `fix/`.
+ * trunk, commits a reset took off it included. Empty on a trunk branch, without git, or when no trunk ref
+ * can be found (fail-open — the manual ledger still applies). The branch name does not matter: the red
+ * commit is the lock, not `fix/`. One entry per file: a test locked twice is held to its first red commit.
  *
  * @param {{branch: string|null, gitFn?: (args: string) => string|null, trunks?: string[], pathspec?: string|null}} args
- * @returns {{path: string, sha: string|null}[]}
+ * @returns {{path: string, sha: string|null, dropped?: true}[]} `dropped`: a reset took the red commit off HEAD
  */
 export function derivedLockedFiles({ branch, gitFn, trunks = trunkBranches(null), pathspec = null }) {
   if (!branch || trunks.includes(branch) || typeof gitFn !== 'function') return [];
   const base = resolveDerivedBase(gitFn, trunks);
   if (!base) return [];
   const spec = pathspec ? ` -- ${shellQuote(pathspec)}` : '';
-  const out = gitFn(`log --no-merges --no-renames --diff-filter=A --name-only --format=%H ${shellQuote(base)}..HEAD${spec}`);
+  const from = ['HEAD', ...reflogTips(gitFn).map(shellQuote), '--not', shellQuote(base)].join(' ');
+  const out = gitFn(`log --no-merges --no-renames --diff-filter=A --name-only --format=%H ${from}${spec || ' --'}`);
   const red = new Map(); // sha → red? (one diff-tree per candidate commit)
-  return parseAddedLog(out).filter((e) => {
+  const locks = parseAddedLog(out).filter((e) => {
     if (!isTestFilePath(e.path)) return false;
     if (!red.has(e.sha)) red.set(e.sha, isRedCommit(gitFn, e.sha));
     return red.get(e.sha);
   });
+  // `git log` prints the newest commit first, so the last entry of a path is its first red commit.
+  return [...new Map(withoutShipped(locks, { gitFn, base }).map((e) => [e.path, e])).values()];
 }
 
 /**
  * The set every enforcement point agrees on: derived (git) ∪ manual (ledger) − released.
  *
  * @param {{root: string, branch?: string|null, lock?: object|null, gitFn?: (args: string) => string|null}} args
- * @returns {{files: Map<string, {source: 'commit'|'manual', sha: string|null}>, all_tests: boolean,
+ * @returns {{files: Map<string, {source: 'commit'|'manual', sha: string|null, dropped?: boolean}>, all_tests: boolean,
  *            released: object[], branch: string|null}}
  */
 export function effectiveTestLock({ root, branch = null, lock = null, gitFn = null }) {
@@ -360,7 +404,7 @@ function isWorktreeRoot(root) {
 
 function addDerivedLocks(files, released, args) {
   for (const e of derivedLockedFiles(args)) {
-    if (!released.has(e.path)) files.set(e.path, { source: 'commit', sha: e.sha });
+    if (!released.has(e.path)) files.set(e.path, { source: 'commit', sha: e.sha, ...(e.dropped && { dropped: true }) });
   }
 }
 
@@ -660,7 +704,7 @@ export function formatTestLockDenial({ rel, lock, lockPath, kind, source, sha })
   const short = sha || lock?.head_sha ? String(sha || lock.head_sha).slice(0, 12) : null;
   const origin =
     source === 'commit'
-      ? `added by tests-only (red) commit ${short} on this branch (git history is the lock)`
+      ? `added by tests-only (red) commit ${short} on this branch (git history is the lock; a reset does not undo it)`
       : `manual lock${short ? ` (committed at ${short})` : ''} — ${lock?.reason || 'no reason recorded'}`;
   return (
     `[Test Lock] Editing a locked regression test is blocked during a fix task\n` +
@@ -747,26 +791,81 @@ export function dirtyLockedFiles({ files, allTests = false, gitFn }) {
     .map((e) => ({ path: e.from ?? e.path, status: e.xy.trim() || '??' }));
 }
 
+/** Null when there is nothing to read, a parent that became a file (`ENOTDIR`) included: a throw would skip the guard. */
+function lstatOrNull(abs) {
+  try {
+    return lstatSync(abs);
+  } catch {
+    return null;
+  }
+}
+
+/** `ls-tree -z` / `ls-files -s -z` records (`<mode> [<type>] <blob>[ <stage>]\t<path>`) as path → blob. */
+function blobsByPath(out) {
+  return new Map(String(out ?? '').split('\0').filter((r) => r.includes('\t')).map((r) => {
+    const tab = r.indexOf('\t');
+    return [r.slice(tab + 1), /\b[0-9a-f]{40}\b/.exec(r.slice(0, tab))?.[0] ?? null];
+  }));
+}
+
+/**
+ * Locked files that a reset took off the branch and that are not there as they were locked. HEAD does not have them, so
+ * `dirtyLockedFiles` reads them as a red commit being staged; the red commit they came from tells the difference.
+ * The index and the disk are both compared: `git commit` takes the first, and `git add … && git commit` is judged
+ * before it stages the second.
+ *
+ * @param {{root: string, files: Map<string, {source: string, sha: string|null, dropped?: boolean}>, gitFn: (args: string) => string|null}} args
+ * @returns {{path: string, status: string}[]}
+ */
+function rewrittenAfterReset({ root, files, gitFn }) {
+  const quoted = (paths) => paths.map(shellQuote).join(' ');
+  const dropped = [...files].filter(([, meta]) => meta.dropped).map(([path]) => path);
+  if (dropped.length === 0) return [];
+  const head = gitFn(`ls-tree -r -z HEAD -- ${quoted(dropped)}`);
+  if (head === null) return [];
+  const inHead = blobsByPath(head);
+  const paths = dropped.filter((path) => !inHead.has(path));
+  if (paths.length === 0) return [];
+  const locked = new Map([...new Set(paths.map((path) => files.get(path).sha))].flatMap((sha) => {
+    const own = paths.filter((path) => files.get(path).sha === sha);
+    return [...blobsByPath(gitFn(`ls-tree -r -z ${shellQuote(sha)} -- ${quoted(own)}`))];
+  }));
+  const index = blobsByPath(gitFn(`ls-files -s -z -- ${quoted(paths)}`));
+  const onDisk = new Map(paths.map((path) => [path, lstatOrNull(resolve(root, path))]));
+  const regular = paths.filter((path) => onDisk.get(path)?.isFile()); // one directory would fail the hash of them all
+  const hashes = regular.length ? shaLines(gitFn(`hash-object -- ${quoted(regular)}`)) : [];
+  const disk = new Map(hashes.map((blob, i) => [regular[i], blob]));
+  return paths.flatMap((path) => {
+    const want = locked.get(path);
+    if (!want) return [];
+    const replaced = onDisk.get(path) && !onDisk.get(path).isFile();
+    if (replaced || [index.get(path), disk.get(path)].some((blob) => blob && blob !== want)) return [{ path, status: 'A' }];
+    return onDisk.get(path) ? [] : [{ path, status: 'D' }];
+  });
+}
+
 /**
  * Commit-time verdict: null when the commit may proceed.
  *
  * @param {{root: string, gitFn: (args: string) => string|null, lock?: object|null}} args
- * @returns {{dirty: {path: string, status: string}[], branch: string|null,
- *            files: Map<string, {source: string, sha: string|null}>}|null}
+ * @returns {{root: string, dirty: {path: string, status: string}[], afterReset: Set<string>, branch: string|null,
+ *            files: Map<string, {source: string, sha: string|null}>}|null} `afterReset`: the dirty paths HEAD does not have
  */
 export function evaluateCommitTestLock({ root, gitFn, lock = undefined, readFile = undefined }) {
   const ledger = lock === undefined ? readTestLock(resolveWorktreeTestLockPath(root)) : lock;
   const eff = effectiveTestLock({ root, lock: ledger, gitFn });
   if (eff.files.size === 0 && !eff.all_tests) return null;
   const locked = [...eff.files.keys()];
-  const dirty = dirtyLockedFiles({ files: locked, allTests: eff.all_tests, gitFn });
+  const rewritten = rewrittenAfterReset({ root, files: eff.files, gitFn });
+  const dirty = [...dirtyLockedFiles({ files: locked, allTests: eff.all_tests, gitFn }), ...rewritten];
   const found = unreachableLockedFiles({ root, files: locked, ...(readFile ? { readFile } : {}) });
   const unreachable = found.filter((u) => u.why !== 'unverifiable'); // unresolvable ≠ proven broken
   if (dirty.length === 0 && unreachable.length === 0) return null;
-  return { dirty, unreachable, branch: eff.branch, files: eff.files };
+  const afterReset = new Set(rewritten.map((d) => d.path));
+  return { root, dirty, afterReset, unreachable, branch: eff.branch, files: eff.files };
 }
 
-export function formatCommitLockDenial({ dirty = [], unreachable = [], branch, files }) {
+export function formatCommitLockDenial({ root = null, dirty = [], afterReset = new Set(), unreachable = [], branch, files }) {
   const parts = [`[Commit Guard] This commit would neutralize a locked regression test${branch ? ` on ${branch}` : ''}`];
   if (dirty.length) {
     parts.push(
@@ -781,14 +880,24 @@ export function formatCommitLockDenial({ dirty = [], unreachable = [], branch, f
   if (unreachable.length) {
     parts.push('Would no longer run:', ...unreachable.map((u) => `  ${formatUnreachableLine(u)}`));
   }
+  if (dirty.length) {
+    // Index and disk both: a plain `git restore <file>` copies the staged rewrite back to disk. From the red commit only
+    // when HEAD does not have the file; the one in HEAD may be a corrected test that was locked again since.
+    // `-C`: the commit may have been judged from another directory.
+    const git = root ? `git -C ${shellQuote(root)}` : 'git';
+    parts.push('Back to the locked version:', ...dirty.map((d) => {
+      const source = afterReset.has(d.path) ? `--source=${String(files.get(d.path)?.sha).slice(0, 12)} ` : '';
+      return `  ${git} restore --staged --worktree ${source}-- ${shellQuote(d.path)}`;
+    }));
+  }
   parts.push(
     '',
     'Why: the test was committed before the fix to prove the bug is gone. Rewriting it, deleting it, moving it, or',
     'leaving it intact while the runner stops running it all prove the same thing: nothing (Playbook Stage 4',
     '"protect the loop", R-CM-002 Rule 10). An edit guard (where installed) is bypassable by shell edits — the commit is not.',
     '',
-    'Route: restore the test (git restore <file>) or the runner config, and fix the code. If the test itself is',
-    'wrong, tell the user and release it:',
+    'Route: restore the test or the runner config, and fix the code. If the test itself is wrong,',
+    'or a reset left it behind on purpose, tell the user and release it:',
     '  node .claude/scripts/regression-test-lock.mjs unlock <file> --reason "<why>"   # recorded, shown in the Pre-Ship Panel',
   );
   return parts.join('\n');

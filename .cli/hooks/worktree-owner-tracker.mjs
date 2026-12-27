@@ -13,13 +13,17 @@
  *      idempotent skip, and an unconditional write there silently stole live leases.
  *      TTL SSOT: `.cli/lib/worktree-owner-lease.mjs`. Policy SSOT: R-CM-036 (worktree-session-ownership.md).
  *
- *   2. Lease heartbeat — on **every** successful Bash call, refreshes the lease of the worktree the
- *      command acted on (`commitDir`: `git -C <path>` first, then the session cwd) **only if this
- *      session already holds it** (`renewOwnerLease`). Without this the only renewal points were edits
- *      and commits, so a live session doing builds, gates, deploys or waiting on human review went
- *      silent past the TTL and lost its own worktree. It never adopts: this hook has no Layer 1 cwd
- *      check, so a read-only `git -C <other-worktree> log` adopting an expired lease would lock the
- *      real owner out for a full TTL. Adoption belongs to the edit/commit guard.
+ *   2. Lease heartbeat — on **every** successful Bash call, refreshes the lease of each worktree the
+ *      command acted on (`commandWorktrees`: `git -C <path>` or the session cwd, plus every worktree the
+ *      command names) **only if this session already holds it** (`renewOwnerLease`). Without this the only
+ *      renewal points were edits and commits, so a live session doing builds, gates, deploys or waiting on
+ *      human review went silent past the TTL and lost its own worktree. The ship tools are run from the
+ *      main root and name the worktree in an argument (`--worktree <path>`, `run-gate.mjs <branch>`), so
+ *      reading only `git -C` and the cwd let the lease of a session that was shipping run out
+ *      (2026-12). It never adopts: this hook has no Layer 1 cwd check, so a read-only
+ *      `git -C <other-worktree> log` adopting an expired lease would lock the real owner out for a full
+ *      TTL. Adoption belongs to the edit/commit guard. That is also why a name in a string that is not a
+ *      target (`echo .worktrees/x`) is harmless: at most it refreshes a lease this session holds.
  *
  *   3. Regression-test lock announcement — immediately after a successful `git commit` that changed
  *      test files only (a red commit), tells the agent (one context line) which test files that commit
@@ -48,16 +52,21 @@
  *       → no-op. The tracker never blocks tool invocations.
  */
 
-import { isAbsolute, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { HookOutput } from '../lib/hook-output.mjs';
 import { readStdin, output, safeHookMain, safeGit, resolveProjectDir } from '../lib/utils.mjs';
 import { isEditLockEnforced, isTestFilePath, trunksFor } from '../lib/test-lock.mjs';
-import { parseWorktreeList } from '../lib/worktree-plan-path.mjs';
+import { KNOWN_BRANCH_PREFIXES, parseWorktreeList } from '../lib/worktree-plan-path.mjs';
 import { claimOwnerLease, renewOwnerLease } from '../lib/worktree-owner-lease.mjs';
-import { resolveWorktreeRoot } from '../lib/worktree-path.mjs';
+import { isWorktreeAbsPath, resolveMainRepoRoot, resolveWorktreeRoot } from '../lib/worktree-path.mjs';
 
 const WORKTREE_CREATE_RE = /(?:\bwt\.new\b|worktree-new\.(?:mjs|sh)|\bgit\s+worktree\s+add\b)/;
 const GIT_COMMIT_RE = /\bgit\b[^|;&]*\bcommit\b/;
+const QUOTED_RE = /"([^"]*)"|'([^']*)'/g;
+const WORD_SEPARATOR_RE = /[\s'"`;|&()<>=]+/;
+const BRANCH_WORD_RE = new RegExp(`^(?:${KNOWN_BRANCH_PREFIXES.join('|')})/[^/]+$`);
 
 /**
  * Extracts branch name from worktree creation commands.
@@ -118,6 +127,39 @@ export function commitDir(cmd, data) {
 }
 
 /**
+ * Roots of the worktrees a command acted on: where it ran (`commitDir`), the value of every
+ * `--worktree`, every path with a `.worktrees/` segment, and every word that is a branch name
+ * (`run-gate.mjs <branch>` and the marker tools accept one in place of the path). Relative paths are
+ * resolved against the session cwd, as the shell did. Quoted values are read whole as well as word by
+ * word, so a path with a space and a command inside `bash -c "…"` are both seen.
+ *
+ * A branch belongs to the nearest folder above the cwd that has `.worktrees/`. The names found are not
+ * checked: `renewOwnerLease` ignores a root that does not exist or that another session holds.
+ */
+export function commandWorktrees(cmd, data) {
+  const base = data?.cwd || resolveProjectDir(data);
+  const quoted = [...cmd.matchAll(QUOTED_RE)].map((m) => m[1] ?? m[2]);
+  const words = cmd.split(WORD_SEPARATOR_RE);
+  const flagged = words.filter((_, i) => words[i - 1] === '--worktree');
+  const named = [...words, ...quoted].filter((w) => isWorktreeAbsPath(resolve('/', w)));
+  const paths = [commitDir(cmd, data), ...flagged, ...named].map((p) =>
+    resolve(base, p.replace(/^~(?=\/)/, homedir())),
+  );
+  const branchWords = words.filter((w) => BRANCH_WORD_RE.test(w));
+  const branches = branchWords.map((b) => join(mainRootOf(base), '.worktrees', b));
+  return [...new Set([...paths, ...branches].map(resolveWorktreeRoot).filter(Boolean))];
+}
+
+function mainRootOf(dir) {
+  const owner = resolveMainRepoRoot(dir);
+  if (owner) return owner;
+  for (let at = dir; ; at = dirname(at)) {
+    if (existsSync(join(at, '.worktrees'))) return at;
+    if (at === dirname(at)) return dir;
+  }
+}
+
+/**
  * Test files with status `A` in the commit at HEAD (worktree-relative, forward slashes) — only when that
  * commit is red (every changed path is a test file); otherwise nothing is locked and nothing is announced.
  */
@@ -172,15 +214,14 @@ export function formatLockNotice({ files, sha, branch, editGuarded }) {
 }
 
 /**
- * Refreshes this session's own lease on the worktree this Bash call acted on. Silent and
+ * Refreshes this session's own lease on every worktree this Bash call acted on. Silent and
  * best-effort — a tracker must never block a tool invocation. Never adopts (see header item 2).
  */
 function renewLease(data, cmd) {
   try {
     const sessionId = data.session_id;
     if (!sessionId || typeof sessionId !== 'string') return;
-    const wtRoot = resolveWorktreeRoot(commitDir(cmd, data));
-    if (wtRoot) renewOwnerLease(wtRoot, null, sessionId);
+    for (const wtRoot of commandWorktrees(cmd, data)) renewOwnerLease(wtRoot, null, sessionId);
   } catch {
     // silent — failures must not block tool invocations
   }

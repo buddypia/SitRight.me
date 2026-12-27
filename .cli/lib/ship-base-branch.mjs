@@ -78,24 +78,38 @@ export function readConfiguredShipBaseBranch(
   projectDir,
   { existsFn = existsSync, readFn = readFileSync } = {},
 ) {
-  const raw = readRawBaseBranch(projectDir, existsFn, readFn);
+  const raw = readCreatePrConfig(projectDir, existsFn, readFn)?.base_branch;
   if (raw === undefined || raw === null) return { status: 'absent' };
   if (typeof raw === 'string' && !raw.trim()) return { status: 'absent' };
   const value = typeof raw === 'string' ? raw.trim() : null;
   return isValidBranchName(value) ? { status: 'ok', value } : { status: 'invalid', raw };
 }
 
-/** `base_branch` as written in the config, or undefined when the file is absent/unreadable/malformed. */
-function readRawBaseBranch(projectDir, existsFn, readFn) {
+/** The create-pr config object, or undefined when the file is absent/unreadable/malformed. */
+function readCreatePrConfig(projectDir, existsFn, readFn) {
   if (typeof projectDir !== 'string' || !projectDir) return undefined;
   const path = join(projectDir, CREATE_PR_CONFIG_RELPATH);
   try {
     if (!existsFn(path)) return undefined;
     const cfg = JSON.parse(String(readFn(path, 'utf-8')));
-    return cfg && typeof cfg === 'object' ? cfg.base_branch : undefined;
+    return cfg && typeof cfg === 'object' ? cfg : undefined;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Optional `card_prefix` of the create-pr config: the key a project's board puts before a card number
+ * (`"ABC"` for ABC-120). Read here because both sides of a ship use it — the approval step, which accepts
+ * '120 승인' for the branch's own card, and ops.mjs, which names the card in the merge notification.
+ *
+ * @param {string} projectDir Main repository root (not a worktree path).
+ * @param {{existsFn?: typeof existsSync, readFn?: typeof readFileSync}} [io] Test-injectable.
+ * @returns {string|null} null when absent or not a plain key (letters, digits, `_`): no card is recognised then
+ */
+export function resolveCardPrefix(projectDir, { existsFn = existsSync, readFn = readFileSync } = {}) {
+  const raw = readCreatePrConfig(projectDir, existsFn, readFn)?.card_prefix;
+  return typeof raw === 'string' && /^[a-z]\w*$/i.test(raw) ? raw : null;
 }
 
 /**

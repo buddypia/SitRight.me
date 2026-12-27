@@ -18,7 +18,7 @@
  *   node /abs/path/.claude/scripts/mark-pre-ship-confirmed.mjs .worktrees/fix__bar
  *
  * Behavior:
- *   - Automatically resolves main project root as parent of `git rev-parse --git-common-dir`.
+ *   - Automatically resolves main project root as parent of the git common dir.
  *   - Creates marker `<main>/.tmp/pre-ship-review-confirmed-<safeBranchKey>` (mkdir -p + touch).
  *   - safeBranchKey / inferBranchFromWorktreePath via worktree-plan-path.mjs SSOT.
  *   - Outputs resulting path to stdout.
@@ -30,9 +30,8 @@
  * Boundary (R-CM-028): Perspective 1 (brief2dev repo itself) only.
  */
 
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
   inferBranchFromWorktreePath,
   preShipMarkerPath,
@@ -50,6 +49,7 @@ import {
   namesChangedPath,
 } from '../../.cli/lib/quality-gate-labels.mjs';
 import { listShipChangedFiles, measureShipScale } from '../../.cli/lib/ship-scale.mjs';
+import { findGitDirs, linkedWorktrees } from '../../.cli/lib/git-dirs.mjs';
 import { resolveMainRepoRoot } from '../../.cli/lib/worktree-path.mjs';
 import { parseUncheckedPlanItems } from '../../.cli/lib/worktree-plan-status.mjs';
 import {
@@ -62,39 +62,21 @@ import { resolveShipBaseBranch } from '../../.cli/lib/ship-base-branch.mjs';
 import { readCurrentTaskPassport, resolveAcceptanceContract } from './lib/task-passport.mjs';
 import { evaluateAcceptance, formatAcceptanceReport } from './lib/task-acceptance.mjs';
 import { checkRedOnBase } from './lib/red-on-base.mjs';
+import { findPassingReceipt, readReceipts, treeFingerprint } from './lib/gate-receipt.mjs';
 import { isDirectInvocation } from './lib/direct-invocation.mjs';
 
 /**
- * Resolves main project root as parent of git common-dir.
- *
- * A git call that times out throws instead of returning null: null means "not a git repo", and a
- * saturated machine made ship-deck report "Called outside git repo" and approval-trust fall back
- * to cwd.
+ * Resolves main project root as parent of git common-dir, from disk: no git call, so a loaded machine
+ * cannot make a repository look like none.
  *
  * @param {string} cwd
- * @param {{ timeoutMs?: number }} [opts]
- * @returns {string|null} Absolute path or null
- * @throws {Error} When the git call times out
+ * @returns {string|null} Absolute path, or null outside a git repository
+ * @throws {Error} When a `.git` file on the way points nowhere
  */
-export function resolveMainRoot(cwd = process.cwd(), { timeoutMs = 10000 } = {}) {
-  let out;
-  try {
-    out = execFileSync('git', ['rev-parse', '--git-common-dir'], {
-      cwd,
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: timeoutMs,
-    }).trim();
-  } catch (e) {
-    if (e?.code === 'ETIMEDOUT' || e?.signal === 'SIGTERM') {
-      throw new Error(`git rev-parse --git-common-dir timed out after ${timeoutMs}ms in ${cwd}`);
-    }
-    return null;
-  }
-  if (!out) return null;
-  const abs = resolve(cwd, out);
-  if (abs === cwd) return cwd;
-  return dirname(abs);
+export function resolveMainRoot(cwd = process.cwd()) {
+  const commonDir = findGitDirs(cwd)?.commonDir;
+  if (!commonDir) return null;
+  return basename(commonDir) === '.git' ? dirname(commonDir) : commonDir; // a bare repository is its own root
 }
 
 /**
@@ -110,21 +92,23 @@ export function resolveMarkerRoot(arg, cwdRootFn = resolveMainRoot) {
 }
 
 /**
- * Extracts branch name from argument (worktree path or branch name).
+ * Extracts branch name from argument (worktree path or branch name). An absolute path is a worktree wherever
+ * it is, and gives the key `ops.mjs#shipReviewMarkerKey` and the ship guard look for.
  *
  * @param {string} arg
  * @returns {string|null}
  */
 export function resolveBranch(arg) {
   if (!arg) return null;
-  if (arg.includes('.worktrees/') || arg.includes('.worktrees\\')) {
-    return inferBranchFromWorktreePath(arg);
+  if (isAbsolute(arg) || arg.includes('.worktrees/') || arg.includes('.worktrees\\')) {
+    return inferBranchFromWorktreePath(resolve(arg));
   }
   return arg;
 }
 
 /**
- * Resolves existing worktree absolute directory from branch name.
+ * Resolves existing worktree absolute directory from branch name: under `.worktrees/`, else wherever git
+ * has it on record. Every check here goes through this, and one that finds no worktree is skipped.
  *
  * @param {string} mainRoot
  * @param {string|null} branch
@@ -137,7 +121,11 @@ export function resolveWorktreeDir(mainRoot, branch) {
     join(mainRoot, '.worktrees', branch),
     join(mainRoot, '.worktrees', safeBranchKey(branch)),
   ];
-  return candidates.find((c) => existsSync(c)) || null;
+  return (
+    candidates.find((c) => existsSync(c)) ??
+    linkedWorktrees(mainRoot).find((dir) => inferBranchFromWorktreePath(dir) === branch) ??
+    null
+  );
 }
 
 /**
@@ -182,6 +170,8 @@ export function buildMarkerPayload(mainRoot, branch, quality, acceptance = null,
   return {
     quality_gate: quality,
     confirmed_at: new Date().toISOString(),
+    // The checks read this folder. Reader: worktree-plan-path.mjs#otherMarkerWorktree.
+    worktree: wtDir ? realpathSync(wtDir) : null,
     review_diff_id: wtDir ? resolveReviewDiffId(wtDir, resolveShipBaseBranch(mainRoot)) : null,
     // DEFECT 2 visibility: a 0-criteria (or never-recorded) acceptance contract is fail-open by
     // design (ADR contract-reconciliation-harness) — but that must not mean invisible. Persisting
@@ -189,7 +179,8 @@ export function buildMarkerPayload(mainRoot, branch, quality, acceptance = null,
     // without re-deriving it from stderr, which is the panel's only other surface for it.
     acceptance_status: summarizeAcceptanceStatus(acceptance),
     // Read by ops.mjs into the ledger row, where approval-trust.mjs finds auto-approved ships.
-    approval_mode: approval?.mode ?? 'human',
+    // Only an evaluated approval step says who approved; --force and the skips record nobody.
+    approval_mode: approval?.mode ?? null,
     risk_tier: approval?.tier ?? null,
     // What the gate itself re-ran for `verified` — the label's evidence, not the author's record of it.
     verification:
@@ -384,14 +375,59 @@ function checkQualityGateLabelVerdict(record, path, cliLabel) {
  * measurement instead of a record. A PROOF `command` is text the author wrote; until this ran, no code
  * executed it, so a green PROOF said only that someone typed "pass".
  *
- * Every empirical and formal gate is re-run (cwd = worktree, budget shared with task acceptance's
- * evaluator); one failure rejects the marker. Each empirical command must also name a path the branch
+ * Every empirical and formal gate is proven at this worktree's exact content, one of two ways:
+ *   1. a receipt from run-gate.mjs — the command ran WITHOUT a timeout, exited 0, and the tree content
+ *      (git tree hash incl. untracked files) is identical to the tree now; or
+ *   2. a re-run here (cwd = worktree, budget shared with task acceptance's evaluator).
+ * A re-run that times out is INCONCLUSIVE (reason `rerun_inconclusive`) — never a pass; run it through
+ * run-gate.mjs and retry: a full suite outlasts any fixed re-run timeout under load.
+ * One failure rejects the marker. Each empirical command must also name a path the branch
  * changed — a green suite that never touches the change is not evidence about it. Fail-open only
  * where nothing can be measured (no worktree / no PROOF); `--force` bypasses like every check here.
  *
  * @param {{exec?: Function, changedFilesFn?: (wt: string) => string[]|null, readFn?: Function}} [deps]
  * @returns {{ok: boolean, skipped?: string, reason?: string, report?: object, unrelated?: string[], empirical?: number, formal?: number}}
  */
+/**
+ * Proves each command criterion by an exit-0 receipt on the current tree content when one exists,
+ * and re-runs the rest. The merged report keeps the criteria's original order.
+ *
+ * @returns {ReturnType<typeof evaluateAcceptance>}
+ */
+export function proveGates(criteria, wtPath, branch, deps = {}) {
+  let tree = null;
+  try {
+    tree = (deps.treeFn ?? treeFingerprint)(wtPath);
+  } catch {
+    tree = null; // unknown tree: nothing can be reused, every gate is re-run
+  }
+  const receipts = tree ? (deps.receiptsFn ?? readReceipts)(wtPath, branch) : [];
+  const reused = new Map();
+  criteria.forEach((c, i) => {
+    const r = findPassingReceipt(receipts, c.target, tree);
+    if (r) reused.set(i, r);
+  });
+  const pending = criteria.filter((_, i) => !reused.has(i));
+  const ran = evaluateAcceptance(pending, { root: wtPath, exec: deps.exec });
+  if (ran.invalid) return ran;
+  const results = [];
+  let next = 0;
+  criteria.forEach((c, i) => {
+    const r = reused.get(i);
+    if (r) {
+      results.push({
+        index: i, kind: 'command', target: c.target, expect: 'pass', ok: true, status: 'pass',
+        detail: `receipt: exit 0 on tree ${r.tree.slice(0, 12)} after ${Math.round(r.duration_ms / 1000)}s (${r.finished_at}) — not re-run`,
+      });
+    } else {
+      results.push({ ...ran.results[next++], index: i });
+    }
+  });
+  const failed = results.filter((r) => !r.ok).length;
+  const inconclusive = results.filter((r) => r.status === 'inconclusive').length;
+  return { ok: failed === 0, total: results.length, failed, inconclusive, results };
+}
+
 export function checkVerificationRerun(mainRoot, branch, force, quality, deps = {}) {
   if (quality !== 'verified') return { ok: true, skipped: 'not_verified_label' };
   if (!branch) return { ok: true, skipped: 'staged_mode' };
@@ -402,18 +438,28 @@ export function checkVerificationRerun(mainRoot, branch, force, quality, deps = 
   if (!wtPath) return { ok: true, skipped: 'worktree_absent' };
   const { record } = (deps.readFn ?? readQualityGateRecord)(wtPath, branch);
   if (!record) return { ok: true, skipped: 'proof_absent' };
-  const { empirical, formal, satisfied } = checkVerificationObligations(record.gates);
+  const { empirical, formal, problems, satisfied } = checkVerificationObligations(record.gates);
   // Structure is checkQualityGateLabelVerdict's job; this only re-runs what it accepted.
   if (!satisfied) return { ok: true, skipped: 'obligations_unsatisfied' };
   const changed = (deps.changedFilesFn ?? listShipChangedFiles)(wtPath);
   const unrelated = empirical.filter((g) => !namesChangedPath(g.command, changed)).map((g) => g.command);
   if (unrelated.length === empirical.length) {
-    return { ok: false, reason: 'empirical_unrelated', unrelated, empirical: empirical.length, formal: formal.length };
+    // `problems` names every recorded gate the obligations check dropped (a command no runner starts, a
+    // shell operator, a non-formal "formal" gate). Without it the operator sees only the survivors and
+    // never learns that the gate they meant as the evidence was discarded before this comparison.
+    return {
+      ok: false, reason: 'empirical_unrelated', unrelated, dropped: problems,
+      empirical: empirical.length, formal: formal.length,
+    };
   }
   const criteria = [...empirical, ...formal].map((g) => ({ kind: 'command', target: g.command }));
-  const report = evaluateAcceptance(criteria, { root: wtPath, exec: deps.exec });
+  const report = proveGates(criteria, wtPath, branch, deps);
   const counts = { unrelated, empirical: empirical.length, formal: formal.length };
-  if (!report.ok) return { ok: false, reason: 'rerun_failed', report, ...counts };
+  if (!report.ok) {
+    // Only "did not answer" is inconclusive; one real failure outranks it.
+    const reason = report.failed === report.inconclusive ? 'rerun_inconclusive' : 'rerun_failed';
+    return { ok: false, reason, report, ...counts };
+  }
   // A test that also passes at the merge base says nothing about the change (ADR Known limits).
   const redOnBase = checkRedOnBase(wtPath, empirical, deps.redOnBase ?? {});
   if (redOnBase.status === 'failed') return { ok: false, reason: 'green_on_base', report, redOnBase, ...counts };
@@ -669,6 +715,10 @@ function reportGateWarnings(gate) {
 const VERIFICATION_FAILURE_DETAIL = {
   empirical_unrelated: (v) =>
     `  No empirical gate names a path this branch changed: ${v.unrelated.join(' | ')}\n` +
+    (v.dropped?.length
+      ? '  Recorded gates that were NOT counted as evidence (check these first — one may be the test you ran):\n' +
+        v.dropped.map((p) => `    - ${p}\n`).join('')
+      : '') +
     '  Run the code you changed (its test file, or the script with its path) and record that command.\n' +
     '  Explicit user bypass: --force with --quality self_review_pass (reason in Panel Decisions).\n',
   force_cannot_verify: () =>
@@ -680,6 +730,12 @@ const VERIFICATION_FAILURE_DETAIL = {
       .join('') +
     '  A new test that is also green on base is not evidence about this change — make it assert the new behavior.\n' +
     '  Explicit user bypass: --force with --quality self_review_pass (reason in Panel Decisions).\n',
+  rerun_inconclusive: (v) =>
+    `${formatAcceptanceReport(v.report)}\n` +
+    `  Nothing failed, but ${v.report.inconclusive} gate(s) could not be proven: a timed-out re-run is not a pass.\n` +
+    '  Prove each one without a timeout (it records a receipt bound to this exact tree), then retry this CLI:\n' +
+    '    node .claude/scripts/run-gate.mjs <branch> -- <the gate command>\n' +
+    '  Any edit after that invalidates the receipt — commit first if you still have changes to make.\n',
   rerun_failed: (v) =>
     `${formatAcceptanceReport(v.report)}\n` +
     '  Fix the change (or the PROOF command if it was recorded wrong), re-record PROOF, retry.\n' +
@@ -736,6 +792,36 @@ function parseInvocation(argv) {
   return { force, quality, arg };
 }
 
+/** Exits with the remaining step when the Pre-Ship step checks are incomplete. */
+function requirePreShipSteps(steps, arg, branch) {
+  if (steps.ok) return;
+  const n = steps.next;
+  process.stderr.write(
+    '[mark-pre-ship-confirmed] Marker creation rejected — Pre-Ship step checks incomplete.\n' +
+      `  Remaining step [${n.index}/${n.total}] ${n.title} (${n.status})\n` +
+      `  Evidence: ${n.evidence}\n` +
+      (n.remedy ? `  Remedy: ${n.remedy}\n` : '') +
+      `  Proceed: node .claude/scripts/pre-ship-steps.mjs next --worktree ${isAbsolute(arg) ? arg : `.worktrees/${branch}`}\n` +
+      '  Explicit user bypass: --force (mandatory reason in Panel Decisions section).\n',
+  );
+  process.exit(1);
+}
+
+/**
+ * Exits when an absolute path is not the worktree the checks would read: a folder git has no worktree on
+ * record for, or one whose key another worktree has. Its marker would vouch for something nobody checked.
+ */
+function requireCheckedWorktree(mainRoot, branch, arg) {
+  if (!isAbsolute(arg)) return;
+  const dir = resolveWorktreeDir(mainRoot, branch);
+  if (dir && existsSync(arg) && realpathSync(dir) === realpathSync(arg)) return;
+  process.stderr.write(
+    `[mark-pre-ship-confirmed] Marker creation rejected — the checks for ${arg} (key ${safeBranchKey(branch)}) would read ${dir ?? 'no worktree'}.\n` +
+      `  Pass a path \`git worktree list\` shows for ${mainRoot}. If another worktree has the same key, move one: git worktree move.\n`,
+  );
+  process.exit(1);
+}
+
 function main(argv) {
   const { force, quality, arg } = parseInvocation(argv);
 
@@ -747,6 +833,7 @@ function main(argv) {
     process.exit(1);
   }
   const branch = resolveBranch(arg);
+  requireCheckedWorktree(mainRoot, branch, arg);
 
   const check = checkPlanCheckboxes(mainRoot, branch, force);
   if (!check.ok) {
@@ -772,9 +859,6 @@ function main(argv) {
     process.exit(1);
   }
 
-  const acceptance = checkAcceptance(mainRoot, branch, force);
-  if (!reportAcceptance(acceptance)) process.exit(1);
-
   const gate = checkQualityGateVerdict(mainRoot, branch, force, quality);
   reportGateWarnings(gate);
   if (!gate.ok) {
@@ -786,6 +870,13 @@ function main(argv) {
     process.exit(1);
   }
 
+  // The step check is cheap and the gate commands below are not: reject before running any of them,
+  // then check again because the diff may move while they run.
+  requirePreShipSteps(checkPreShipSteps(mainRoot, branch, force, quality), arg, branch);
+
+  const acceptance = checkAcceptance(mainRoot, branch, force);
+  if (!reportAcceptance(acceptance)) process.exit(1);
+
   const verification = checkVerificationRerun(mainRoot, branch, force, quality);
   if (!reportVerification(verification)) process.exit(1);
 
@@ -793,18 +884,7 @@ function main(argv) {
   if (steps.warning) {
     process.stderr.write(`[mark-pre-ship-confirmed] Warning: ${steps.warning} — proceeding fail-open\n`);
   }
-  if (!steps.ok) {
-    const n = steps.next;
-    process.stderr.write(
-      '[mark-pre-ship-confirmed] Marker creation rejected — Pre-Ship step checks incomplete.\n' +
-        `  Remaining step [${n.index}/${n.total}] ${n.title} (${n.status})\n` +
-        `  Evidence: ${n.evidence}\n` +
-        (n.remedy ? `  Remedy: ${n.remedy}\n` : '') +
-        `  Proceed: node .claude/scripts/pre-ship-steps.mjs next --worktree ${isAbsolute(arg) ? arg : `.worktrees/${branch}`}\n` +
-        '  Explicit user bypass: --force (mandatory reason in Panel Decisions section).\n',
-    );
-    process.exit(1);
-  }
+  requirePreShipSteps(steps, arg, branch);
 
   const backfillWarning = backfillProofLabel(mainRoot, branch, quality, force);
   if (backfillWarning) process.stderr.write(backfillWarning);

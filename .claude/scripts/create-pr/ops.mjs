@@ -12,9 +12,12 @@
  *   sync_status values: synced | no_remote | fetch_failed | local_changes | ff_failed
  *
  * Config: .claude/skills/create-pr/config.json
- *   { github_account, base_branch, enforce_ssh_remote?, superset_check_local_branches? }
+ *   { github_account, base_branch, enforce_ssh_remote?, superset_check_local_branches?,
+ *     merged_tree_gate?, card_prefix?, merge_notify? }
  *   (base_branch defaults to main; resolved by .cli/lib/ship-base-branch.mjs.
- *    superset_check_local_branches defaults to true; false skips the unpushed-local-branch warning)
+ *    superset_check_local_branches defaults to true; false skips the unpushed-local-branch warning.
+ *    merged_tree_gate: gate command for a project without the CI mirror, see mergedTreeGate.
+ *    card_prefix + merge_notify: board card key and notification program, see notifyMergedPr)
  *
  * Invariants: Unstaged/untracked files must remain untouched before and after execution.
  *   - Worktree isolation: Original HEAD invariant.
@@ -24,21 +27,34 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, realpathSync, rmSync, statSync, lstatSync, readdirSync } from 'node:fs';
-import { basename, join, resolve, dirname, isAbsolute, relative, sep } from 'node:path';
+import { accessSync, constants as fsConstants, cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, realpathSync, rmSync, statSync, lstatSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join, resolve, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   inferBranchFromWorktreePath,
+  otherMarkerWorktree,
+  parseWorktreeList,
   resolveWorktreePlanPath,
   safeBranchKey,
 } from '../../../.cli/lib/worktree-plan-path.mjs';
 import { readQualityGateRecord, checkQualityGateStaleness } from '../lib/worktree-quality-gate.mjs';
 import { recordQualityGate } from '../record-quality-gate.mjs';
-import { LEGACY_QUALITY_LABELS } from '../../../.cli/lib/quality-gate-labels.mjs';
+import { runGate } from '../run-gate.mjs';
+import { LEGACY_QUALITY_LABELS, VALID_QUALITY_LABELS } from '../../../.cli/lib/quality-gate-labels.mjs';
 import { resolveReviewDiffId } from '../lib/pre-ship-steps.mjs';
 import { hasMilestoneDeckTrace } from '../../../.cli/lib/ship-scale.mjs';
 import { loadApprovalPolicy } from '../lib/approval-policy.mjs';
 import { demotionsFor, loadTrust, saveTrustStore } from '../lib/approval-trust.mjs';
+import {
+  collectSupersetWarnings,
+  detectExternalSupersetRisk,
+  detectLocalBranchSupersetRisk,
+  formatLocalSupersetWarning,
+  formatSupersetWarning,
+  localBranchSupersetCheckEnabled,
+  resolveSupersetIgnoreDisjointPaths,
+} from '../lib/superset-risk.mjs';
 import { removeBranchTaskContract } from '../lib/task-passport.mjs';
 // isAncestor: worktree-new.mjs 의 기존 export 재사용 (merge-base --is-ancestor boolean 화 SSOT)
 import { isAncestor } from '../worktree-new.mjs';
@@ -64,7 +80,7 @@ import {
   withoutInheritedRepository,
   isDirectInvocation,
 } from '../../../.cli/lib/utils.mjs';
-import { resolveShipBaseBranchStrict } from '../../../.cli/lib/ship-base-branch.mjs';
+import { resolveCardPrefix, resolveShipBaseBranchStrict } from '../../../.cli/lib/ship-base-branch.mjs';
 import { detectBarMove, formatBarMoveWarning } from '../../../.cli/lib/self-improving-loop.mjs';
 import { liveRetirementTokens } from '../audit-self-improving-loop.mjs';
 import {
@@ -81,7 +97,15 @@ import {
 import { resolveMainRepoRoot } from '../../../.cli/lib/worktree-path.mjs';
 import { execTimeoutFloorMs } from '../../../.cli/lib/utils.mjs';
 
-export { buildFileTree };
+export {
+  buildFileTree,
+  collectSupersetWarnings,
+  detectExternalSupersetRisk,
+  detectLocalBranchSupersetRisk,
+  formatLocalSupersetWarning,
+  formatSupersetWarning,
+  localBranchSupersetCheckEnabled,
+};
 
 // ═ Paths + Config ═
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -131,6 +155,8 @@ const ENFORCE_SSH = CFG.enforce_ssh_remote === true;
 // Opt-out for the "other unpushed local branch touched the same files" ship warning. Default on;
 // a target that judges the warning unactionable for the shipping session sets it to false.
 const CHECK_LOCAL_BRANCH_SUPERSET = localBranchSupersetCheckEnabled(CFG);
+const IGNORE_DISJOINT_SUPERSET_PATHS = resolveSupersetIgnoreDisjointPaths(CFG);
+const CARD_PREFIX = resolveCardPrefix(PROJECT_DIR);
 
 // Env override exists for tests: each poll spawns gh + sleep, and 60 polls on a saturated machine
 // outlast vitest's 30s timeout (2026-12-20, load 107 on 16 cores) though the logic under test needs ~3.
@@ -194,6 +220,15 @@ export function retryTransient(fn, opts = {}) {
 }
 
 /**
+ * Default budget for one local command. It only has to end a hang: at load 230 on 16 cores a `git diff` in a
+ * three-file repository passed the former 30 s (2026-12-23). A `git merge` killed there leaves the files updated
+ * and the branch where it was, because the reference-transaction hook (a node process) runs between the two.
+ */
+const COMMAND_TIMEOUT_MS = 300_000;
+/** `git fetch origin <base>`: the same load, plus the network. */
+const FETCH = { timeout: 120_000, retry: 3 };
+
+/**
  * Environment for the commands ship runs. Every git here names its repository by `cwd`; an inherited
  * pointer would override it. LANGUAGE keeps git's messages in English, which `isTransient` and
  * `pushFailedOnNetwork` match: under a translated git a dropped connection read as a verdict and was
@@ -207,7 +242,7 @@ function execOnce(cmd, opts = {}) {
     const r = execFileSync(cmd[0], cmd.slice(1), {
       cwd: opts.cwd || PROJECT_DIR,
       encoding: opts.raw ? 'buffer' : 'utf-8',
-      timeout: opts.timeout ?? 30_000,
+      timeout: opts.timeout ?? COMMAND_TIMEOUT_MS,
       stdio: ['pipe', 'pipe', 'pipe'],
       env: childEnv(opts.env),
       maxBuffer: opts.maxBuffer ?? 256 * 1024 * 1024,
@@ -243,7 +278,7 @@ function execCapture(cmd, opts = {}) {
     const r = spawnSync(cmd[0], cmd.slice(1), {
       cwd: opts.cwd || PROJECT_DIR,
       encoding: 'utf-8',
-      timeout: opts.timeout ?? 30_000,
+      timeout: opts.timeout ?? COMMAND_TIMEOUT_MS,
       env: childEnv(opts.env),
       maxBuffer: opts.maxBuffer ?? 256 * 1024 * 1024,
     });
@@ -352,11 +387,12 @@ function resolveRepo() {
 }
 
 /**
- * Normalizes `--worktree <p>` argument to an absolute path relative to PROJECT_DIR.
+ * Normalizes `--worktree <p>` argument to an absolute path relative to PROJECT_DIR. Resolved, not joined:
+ * `../wt` and `wt/.` must give the marker key the other ship steps derive from the same worktree.
  */
 export function resolveWorktreeAbsPath(wtPath) {
   if (!wtPath) return wtPath;
-  return isAbsolute(wtPath) ? wtPath : join(PROJECT_DIR, wtPath);
+  return resolve(PROJECT_DIR, wtPath);
 }
 
 /**
@@ -590,6 +626,74 @@ export function registerFollowupDebtFromPr(prNumber, source = {}, runFn = runFol
   }
 }
 
+export const MERGE_NOTIFY_TIMEOUT_MS = 10_000;
+
+/** Path of the configured `merge_notify` program: `~/` is the home directory, a relative path starts at the project root. */
+export function resolveMergeNotifyScript(configured = CFG.merge_notify) {
+  if (typeof configured !== 'string' || !configured.trim()) return null;
+  return resolve(PROJECT_DIR, configured.trim().replace(/^~(?=\/)/, homedir()));
+}
+
+function isExecutableFile(p) {
+  try { return statSync(p).isFile() && (accessSync(p, fsConstants.X_OK), true); } catch { return false; }
+}
+
+/** The first `<prefix>-<n>` in the branch name, PR title, PR body or PLAN.md, in that order. */
+export function extractCard({ branch, title, body, planText, planPath } = {}, prefix = CARD_PREFIX) {
+  if (!prefix) return null;
+  const card = new RegExp(`(?<![a-z0-9])${prefix}-(\\d+)(?![a-z0-9])`, 'i');
+  const readPlan = () => {
+    if (planText !== undefined || typeof planPath !== 'string' || !planPath.trim()) return null;
+    try { return readFileSync(planPath, 'utf-8'); } catch { return null; }
+  };
+  for (const src of [branch, title, body, planText, readPlan]) {
+    const val = typeof src === 'function' ? src() : src;
+    const match = typeof val === 'string' && card.exec(val);
+    if (match) return `${prefix}-${match[1]}`;
+  }
+  return null;
+}
+
+/** Runs the program. A failure names its error code, signal or exit status, never what it printed. */
+function runMergeNotify(scriptPath, args, { timeout }) {
+  const r = spawnSync(scriptPath, args, { timeout, stdio: 'ignore' });
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw Object.assign(new Error('merge notify failed'), { code: r.signal ? `signal ${r.signal}` : `exit ${r.status}` });
+}
+
+/**
+ * Tells the project's `merge_notify` program that a card's PR merged: argv is `merged <card> <title> <PR URL>`.
+ * Does nothing without the setting, or where the program is not installed. It never changes the ship result:
+ * a missing card and a failing program are warnings.
+ */
+export function notifyMergedPr(info, deps = {}) {
+  const { scriptPath, cardPrefix, execNotifyFn, warnFn, timeoutMs } = {
+    scriptPath: resolveMergeNotifyScript(), cardPrefix: CARD_PREFIX, execNotifyFn: runMergeNotify,
+    warnFn: (msg) => process.stderr.write(`${msg}\n`), timeoutMs: MERGE_NOTIFY_TIMEOUT_MS, ...deps,
+  };
+  const skip = (reason, warning = null) => {
+    if (warning) warnFn(warning);
+    return { notified: false, skipped: true, reason, warning };
+  };
+  if (info.merged !== true) return skip('not_merged');
+  if (!scriptPath || !isExecutableFile(scriptPath)) return skip('script_unavailable');
+  const card = extractCard(info, cardPrefix);
+  if (!card) {
+    const why = cardPrefix ? `${cardPrefix}-<n> card not found` : 'card_prefix is not configured';
+    return skip('card_not_found', `[ship-worktree] merge notify skipped: ${why}`);
+  }
+  const title = String(info.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const args = ['merged', card, title || 'merged', info.prUrl || `#${info.prNumber}`];
+  try {
+    execNotifyFn(scriptPath, args, { timeout: timeoutMs });
+    return { notified: true, skipped: false, reason: null, warning: null, args };
+  } catch (e) {
+    const warning = `[ship-worktree] merge notify failed (${e.code ?? 'execution error'}); merge result unchanged`;
+    warnFn(warning);
+    return { notified: false, skipped: false, reason: 'notify_failed', warning };
+  }
+}
+
 function deleteBranchAndStashes(branch) {
   if (!branch) return;
   try {
@@ -674,6 +778,66 @@ export function shipReviewMarkerKey(branchOrPath) {
   if (!branchOrPath) return 'staged';
   return safeBranchKey(inferBranchFromWorktreePath(String(branchOrPath)) ?? String(branchOrPath));
 }
+// Same window as .cli/hooks/pre-ship-review-guard.mjs (MARKER_TTL_MS): long enough between the human's
+// confirmation and the ship call, short enough that a marker cannot outlive the diff it approved.
+export const SHIP_REVIEW_MARKER_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Refuses to ship a worktree that has no fresh pre-ship marker (R-CM-030).
+ *
+ * Why here: the marker was only ever checked by the pre-ship-review-guard PreToolUse hook, which runs
+ * inside an AI CLI. Any caller outside one — a plain shell, a remote or scripted session, a CLI whose
+ * hooks are off — reached `ship-worktree` with no marker at all and it merged (seen 2026-12-15),
+ * leaving the ledger row with approval=null. The script that merges now checks the same condition the
+ * hook does: marker present, made for this worktree, newer than the TTL, carrying a valid quality label.
+ *
+ * Escape hatch: `--force-quality-gate`, the documented user override (reason in Panel Decisions).
+ *
+ * @param {string} absWtPath
+ * @param {boolean} force
+ * @param {{markerPathFn?: (wt: string) => string, now?: () => number}} [deps] Test-injectable.
+ */
+export function assertPreShipMarker(absWtPath, force = false, deps = {}) {
+  if (force) return;
+  const path = (deps.markerPathFn ?? shipReviewMarkerPath)(absWtPath);
+  const next =
+    `  node .claude/scripts/mark-pre-ship-confirmed.mjs ${absWtPath} --quality <verified|self_review_pass|trivial_skip>\n` +
+    `Standard order: gates → record-quality-gate.mjs → ship-deck.mjs → mark-pre-ship-confirmed.mjs → ship-worktree.\n` +
+    `※ User override: --force-quality-gate (reason required in Panel Decisions section)`;
+  if (!existsSync(path)) {
+    throw new Error(
+      `Pre-Ship marker missing: ${path}\n` +
+        `ship-worktree will not merge without the Pre-Ship confirmation. Create it, then ship again:\n` + next,
+    );
+  }
+  let marker;
+  try {
+    marker = JSON.parse(readFileSync(path, 'utf-8'));
+  } catch {
+    marker = null;
+  }
+  if (!marker || typeof marker.quality_gate !== 'string' || !VALID_QUALITY_LABELS.has(marker.quality_gate)) {
+    throw new Error(
+      `Pre-Ship marker has no valid quality label (empty or hand-made marker?): ${path}\n` +
+        `Re-create it with the CLI — never create it by hand (touch):\n` + next,
+    );
+  }
+  const other = otherMarkerWorktree(marker, absWtPath);
+  if (other) {
+    throw new Error(
+      `Pre-Ship marker was made for another worktree: ${other}\n` +
+        `${absWtPath} has the same key (${path}), but nobody checked it. Confirm this one, then ship again:\n` + next,
+    );
+  }
+  const ageMs = (deps.now ?? Date.now)() - statSync(path).mtime.getTime();
+  if (ageMs > SHIP_REVIEW_MARKER_TTL_MS) {
+    throw new Error(
+      `Pre-Ship marker is stale (${Math.round(ageMs / 60000)} min old, limit ${SHIP_REVIEW_MARKER_TTL_MS / 60000} min): ${path}\n` +
+        `Confirm again so the marker matches what ships now:\n` + next,
+    );
+  }
+}
+
 function unlinkShipReviewMarker(branchOrPath) {
   const path = shipReviewMarkerPath(branchOrPath);
   try { if (existsSync(path)) rmSync(path, { force: true }); } catch {}
@@ -790,6 +954,39 @@ export function waitMergeable(prNumber, repo, { ghFn = gh, sleepFn = null } = {}
 }
 
 /**
+ * GitHub's 405 for a base that moved under the merge. It also came right after a push although main had not moved
+ * (2026-12-23), so the refusal alone does not say whether the checked commit may still land.
+ */
+const BASE_MODIFIED_REFUSAL = /Base branch was modified/i;
+
+/** The tip GitHub has for `base`, or null when it cannot be read. */
+function remoteBaseTip(repo, base) {
+  try {
+    return gh(['api', `repos/${repo}/git/ref/heads/${base}`, '--jq', '.object.sha']) || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Why a refused merge must not be asked for again, or null when GitHub still has the base at `baseTip`, the checked
+ * commit `sha` contains it, and the PR head is `sha`. Containment is asked of the commit, not of the local
+ * `origin/<base>`, which another session's fetch can move without this branch having merged it.
+ */
+function reasonNotToAskAgain({ prNumber, repo, base, baseTip, sha, cwd }) {
+  if (!baseTip || remoteBaseTip(repo, base) !== baseTip) return `${base} moved, or GitHub did not say where it is`;
+  try {
+    git(['merge-base', '--is-ancestor', baseTip, sha], { cwd });
+  } catch {
+    return `the checked commit does not contain ${base}`;
+  }
+  try {
+    if (gh(['api', `repos/${repo}/pulls/${prNumber}`, '--jq', '.head.sha']) === sha) return null;
+  } catch { /* Unread is not unmoved. */ }
+  return 'the PR head moved, or GitHub did not say where it is';
+}
+
+/**
  * Opens or reuses the PR for `head` and squash-merges it once GitHub reports it mergeable. When
  * GitHub reports it behind, dirty or blocked and `worktreeDir` is given, the sync merges the base
  * into the worktree through the merge and re-checks ship-worktree runs before its first push, then
@@ -798,15 +995,17 @@ export function waitMergeable(prNumber, repo, { ghFn = gh, sleepFn = null } = {}
  * `headSha` is the commit ship checked and pushed, and the sync replaces it with the merge it
  * checked. The merge request names that commit, so GitHub refuses it when the PR head has moved
  * since, and what merges is exactly that commit, returned as `mergedHead` with the files it
- * changes as `changed_files`. Once GitHub has answered, the PROOF is read again unless
- * `forceQualityGate` is set: a no_go recorded since ship's checks stops ship before it merges or
- * defers the PR, and so does a commit made in the worktree since then, unless the PROOF was
- * recorded again at it. With no PROOF there is nothing to compare the worktree's HEAD with, so ship
- * does not stop for such a commit: the merge leaves it out, and the cleanup after the merge keeps
- * it. Every failure between opening the PR and merging it carries `prNumber`, `prUrl` and the
- * warnings so far: the PR stays open on the branch as last pushed, and running ship again reuses it.
+ * changes as `changed_files`. A refusal that says the base was modified is asked once more when the
+ * base and the PR head have not moved and the commit contains the base, after the PROOF check below
+ * is run again. Once GitHub has answered, the PROOF is read again unless `forceQualityGate` is set:
+ * a no_go recorded since ship's checks stops ship before it merges or defers the PR, and so does a
+ * commit made in the worktree since then, unless the PROOF was recorded again at it. With no PROOF
+ * there is nothing to compare the worktree's HEAD with, so ship does not stop for such a commit: the
+ * merge leaves it out, and the cleanup after the merge keeps it. Every failure between opening the PR
+ * and merging it carries `prNumber`, `prUrl` and the warnings so far: the PR stays open on the branch
+ * as last pushed, and running ship again reuses it.
  */
-function createAndMergePr({
+export function createAndMergePr({
   base, head, headSha, title, body, deleteBranch = null, noMerge = false, worktreeDir = null,
   forceQualityGate = false, priorWarnings = [],
 }) {
@@ -833,6 +1032,9 @@ function createAndMergePr({
       ({ mergeable, state } = waitMergeable(prNumber, repo));
     }
 
+    // Read before the check below, so that nothing slow runs between the check and the merge request.
+    const baseTip = remoteBaseTip(repo, base);
+
     // The pinned `sha` below covers the origin; this covers the worktree. A commit made there
     // after `verifiedSha` is not in the pushed head: merging would land the PR without it (the
     // cleanup after the merge keeps it), and deferring would advise merging the PR by hand without
@@ -850,13 +1052,28 @@ function createAndMergePr({
     // `sha` is the commit the PR head must match, or GitHub answers 409 and merges nothing, so a
     // commit pushed to the branch after ship's checks stops the merge instead of landing with it.
     // Source: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
-    resp = JSON.parse(gh([
+    const requestMerge = () => JSON.parse(gh([
       'api', '--method', 'PUT',
       '-H', 'Accept: application/vnd.github+json',
       `/repos/${repo}/pulls/${prNumber}/merge`,
       '-f', `merge_method=squash`,
       '-f', `sha=${verifiedSha}`,
     ]));
+    try {
+      resp = requestMerge();
+    } catch (refusal) {
+      if (!BASE_MODIFIED_REFUSAL.test(refusal.message)) throw refusal;
+      defaultSleepSeconds(MERGEABLE_POLL_MS / 1000);
+      const reason = reasonNotToAskAgain({ prNumber, repo, base, baseTip, sha: verifiedSha, cwd: worktreeDir });
+      if (reason) {
+        console.log(`[create-pr] GitHub refused PR #${prNumber}: base branch modified. Stopping: ${reason}.`);
+        throw refusal;
+      }
+      // A commit or a no_go recorded in the worktree during the wait must stop the merge here as well.
+      if (worktreeDir) assertQualityGateNotNoGo(worktreeDir, forceQualityGate);
+      console.log(`[create-pr] GitHub refused PR #${prNumber}: base branch modified. ${base} and the PR head have not moved, asking once more.`);
+      resp = requestMerge();
+    }
     if (!resp.merged) throw new Error(`PR #${prNumber} merge failed`);
   } catch (err) {
     // The PR is already open, so the error names it. The warnings travel with it because the
@@ -892,137 +1109,12 @@ function createAndMergePr({
 
 // ═ Worktree ═
 
-const SUPERSET_MAX_FILES = 5;
-const SUPERSET_MAX_SUBJECT = 80;
-
 const splitNonEmptyLines = (s) => String(s).split('\n').map((line) => line.trim()).filter(Boolean);
-
-function parseNameOnlyLog(logOutput) {
-  const blocks = [];
-  for (const raw of String(logOutput).split('\0')) {
-    const lines = splitNonEmptyLines(raw);
-    if (lines.length === 0) continue;
-    blocks.push({ fields: lines[0].split('\t'), files: lines.slice(1) });
-  }
-  return blocks;
-}
-
-function truncateSubject(subject) {
-  return subject.length > SUPERSET_MAX_SUBJECT
-    ? subject.slice(0, SUPERSET_MAX_SUBJECT) + '…'
-    : subject;
-}
 
 function myChangedFiles(absWtPath, baseBranch, gitFn, tip = 'HEAD') {
   return splitNonEmptyLines(
     gitFn(['diff', '--name-only', `origin/${baseBranch}...${tip}`], { cwd: absWtPath }),
   );
-}
-
-/**
- * Detects whether recently landed commits on origin/<baseBranch> touched the same files.
- * Only commits HEAD does not already contain count: a merge the branch was cut after is its
- * base, not something it could supersede.
- */
-export function detectExternalSupersetRisk(absWtPath, baseBranch, gitFn = git) {
-  try {
-    const myFiles = myChangedFiles(absWtPath, baseBranch, gitFn);
-    if (myFiles.length === 0) return null;
-
-    const blocks = parseNameOnlyLog(
-      gitFn(
-        [
-          'log', `HEAD..origin/${baseBranch}`, '--since=24.hours.ago',
-          '--name-only', '--format=%x00%H%x09%s',
-        ],
-        { cwd: absWtPath },
-      ),
-    );
-    if (blocks.length === 0) return null;
-
-    const myFileSet = new Set(myFiles);
-    const overlaps = [];
-    for (const { fields, files } of blocks) {
-      const [sha, ...subjectParts] = fields;
-      const subject = subjectParts.join('\t');
-      if (!sha || !subject) continue;
-      const intersection = files.filter((f) => myFileSet.has(f));
-      if (intersection.length > 0) {
-        overlaps.push({
-          sha: sha.slice(0, 7),
-          subject: truncateSubject(subject),
-          files: intersection.slice(0, SUPERSET_MAX_FILES),
-        });
-      }
-    }
-    return overlaps.length > 0 ? overlaps : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Detects whether unpushed local branches touched the same files.
- */
-export function detectLocalBranchSupersetRisk(absWtPath, baseBranch, gitFn = git) {
-  try {
-    const myFiles = myChangedFiles(absWtPath, baseBranch, gitFn);
-    if (myFiles.length === 0) return null;
-
-    const blocks = parseNameOnlyLog(
-      gitFn(
-        [
-          'log', '--branches', '--not', `origin/${baseBranch}`, 'HEAD',
-          '--source', '--name-only', '--format=%x00%S%x09%H%x09%s',
-        ],
-        { cwd: absWtPath },
-      ),
-    );
-    if (blocks.length === 0) return null;
-
-    const myFileSet = new Set(myFiles);
-    const overlaps = [];
-    for (const { fields, files } of blocks) {
-      const [branch, sha, ...subjectParts] = fields;
-      const subject = subjectParts.join('\t');
-      if (!branch || !sha || !subject) continue;
-      const intersection = files.filter((f) => myFileSet.has(f));
-      if (intersection.length > 0) {
-        overlaps.push({
-          branch,
-          sha: sha.slice(0, 7),
-          subject: truncateSubject(subject),
-          files: intersection.slice(0, SUPERSET_MAX_FILES),
-        });
-      }
-    }
-    return overlaps.length > 0 ? overlaps : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * `superset_check_local_branches` in create-pr/config.json (default true). Only an explicit `false`
- * turns the unpushed-local-branch check off; the trunk-side check always runs.
- */
-export function localBranchSupersetCheckEnabled(cfg) {
-  return cfg?.superset_check_local_branches !== false;
-}
-
-/**
- * Ship-time superset warnings: trunk-side (always) + unpushed local branches (opt-out via config).
- */
-export function collectSupersetWarnings(absWtPath, baseBranch, { checkLocalBranches = true, gitFn = git } = {}) {
-  const warnings = [
-    formatSupersetWarning(detectExternalSupersetRisk(absWtPath, baseBranch, gitFn), baseBranch),
-  ];
-  if (checkLocalBranches) {
-    warnings.push(
-      formatLocalSupersetWarning(detectLocalBranchSupersetRisk(absWtPath, baseBranch, gitFn), baseBranch),
-    );
-  }
-  return warnings.filter(Boolean);
 }
 
 export function tryAutoResolveConflicts(absWtPath, conflictingFiles) {
@@ -1081,23 +1173,6 @@ export function tryAutoResolveConflicts(absWtPath, conflictingFiles) {
     console.error(`[auto-resolve] Error during conflict resolution: ${err.message}`);
     return false;
   }
-}
-
-export function formatSupersetWarning(overlaps, baseBranch) {
-  if (!overlaps || overlaps.length === 0) return null;
-  const lines = overlaps
-    .map((o) => `  ${o.sha} ${o.subject} (${o.files.join(', ')})`)
-    .join('\n');
-  return `multi-worktree superset risk: ${overlaps.length} recent 24h merge(s) on origin/${baseBranch} touched files modified in this worktree. This PR may be redundant or silently superset-absorbed — verify your intent before proceeding.\n${lines}`;
-}
-
-export function formatLocalSupersetWarning(overlaps, baseBranch) {
-  if (!overlaps || overlaps.length === 0) return null;
-  const branches = [...new Set(overlaps.map((o) => o.branch))];
-  const lines = overlaps
-    .map((o) => `  ${o.branch} ${o.sha} ${o.subject} (${o.files.join(', ')})`)
-    .join('\n');
-  return `multi-worktree superset risk (${branches.length} unpushed local branch(es)): ${overlaps.length} local commit(s) not yet on origin/${baseBranch} touched the same files as this worktree. Merging this PR may silently absorb or conflict with that work — decide whether to reconcile with the worktree owner before proceeding.\n${lines}`;
 }
 
 export function shouldRecordShipQuality(result) {
@@ -1236,7 +1311,7 @@ export function collectShipQualitySnapshot({
 }
 
 /**
- * Persists escapes found in trunk history so they outlive the scan window, and names new ones.
+ * Persists escapes found or rejudged in trunk history so they outlive the scan window, and names new ones.
  * Runs after the merge; never throws (same contract as the ledger append above).
  */
 export function syncApprovalTrust({
@@ -1257,12 +1332,35 @@ export function syncApprovalTrust({
       policy,
       runGit: (args) => git(args, { cwd: PROJECT_DIR }),
     });
-    if (!trust.added.length) return [];
+    if (trust.added.length + (trust.rejudged?.length ?? 0) === 0) return [];
     saveFn(trust.storePath, trust.store);
     return escapeWarnings(trust);
   } catch (e) {
     return [`approval trust sync failed: ${e?.message ?? e}`];
   }
+}
+
+/**
+ * Syncs approval trust after cleanup so `origin/<base>` already carries the merged commit
+ * (avoiding attributing this ship's escapes to the next unrelated ship). When cleanup did not run
+ * or did not fetch the merge commit yet, runs a fail-open base fetch before syncing.
+ */
+export function syncApprovalTrustAfterShip({
+  result,
+  projectDir = PROJECT_DIR,
+  baseBranch = BASE_BRANCH,
+  gitFn = git,
+  fetchFn = fetchBaseBranch,
+  syncFn = syncApprovalTrust,
+} = {}) {
+  if (result?.merged && result?.sha) {
+    try {
+      gitFn(['merge-base', '--is-ancestor', result.sha, `origin/${baseBranch}`], { cwd: projectDir });
+    } catch {
+      try { fetchFn(projectDir); } catch { /* fail-open */ }
+    }
+  }
+  return syncFn();
 }
 
 /**
@@ -1683,7 +1781,8 @@ export function assertQualityGateNotNoGo(absWtPath, force = false, staleReason =
  * disabled repo-wide and a private free plan cannot set branch protection, so the merge-initiating
  * point is the only place the rule can live (same reasoning as `.husky/pre-push`).
  *
- * No-op when the merge changed nothing (`Already up to date`), which is the common case.
+ * No-op when the merge changed nothing (`Already up to date`), which is the common case, unless the
+ * HEAD read timed out.
  *
  * @returns {string[]} what the re-verification observed, for `warnings[]` (empty when none ran)
  */
@@ -1691,20 +1790,21 @@ export function assertQualityGateFreshAfterBaseMerge(absWtPath, force, deps = {}
   if (force) return [];
   const { record } = readQualityGateRecord(absWtPath);
   if (record && record.verdict !== 'no_go') {
-    const staleness = checkQualityGateStaleness(record, absWtPath);
+    const staleness = checkQualityGateStaleness(record, absWtPath, deps.headShaFn);
     const diffStatus = contributedDiffStatusAfterBaseMerge(
       absWtPath,
       deps.diffIdFn ?? resolveReviewDiffId,
     );
-    // R-CM-028: scaffolded targets receive this bundle but may not carry the CI mirror. Without the
-    // runner there is nothing to measure, so they keep the original strict block rather than
+    // R-CM-028: scaffolded targets receive this bundle but may carry neither the CI mirror nor a
+    // configured gate. Then there is nothing to measure, so they keep the strict block rather than
     // silently shipping an unverified merged tree.
-    const runnerPresent = deps.runCiMirror ? true : existsSync(join(absWtPath, CI_MIRROR_SCRIPT));
-    if (staleness.checked && staleness.stale && diffStatus === 'same' && runnerPresent) {
-      return reverifyMergedTree(absWtPath, record, deps);
+    const gate = mergedTreeGate(absWtPath) ?? (deps.runCiMirror ? CI_MIRROR_CMD : null);
+    // A read that timed out says nothing either way, and a second read would only report "stale": measure.
+    if (gate && diffStatus === 'same' && (staleness.stale || staleness.unresolved === 'timeout')) {
+      return reverifyMergedTree(absWtPath, record, gate, deps);
     }
   }
-  assertQualityGateNotNoGo(absWtPath, force, BASE_MERGE_STALE_REASON);
+  assertQualityGateNotNoGo(absWtPath, force, BASE_MERGE_STALE_REASON, deps.headShaFn);
   return [];
 }
 
@@ -1715,6 +1815,17 @@ export function assertQualityGateFreshAfterBaseMerge(absWtPath, force, deps = {}
  */
 const CI_MIRROR_SCRIPT = '.claude/scripts/ci-local-status.mjs';
 export const CI_MIRROR_CMD = ['node', CI_MIRROR_SCRIPT, '--all', '--strikes'];
+
+/**
+ * The argv that certifies this worktree's tree: the CI mirror, or the config's `merged_tree_gate` (say
+ * `"make q.check"`; split on spaces, no shell) in a project that never received the mirror. Null when there
+ * is neither.
+ */
+function mergedTreeGate(absWtPath) {
+  const configured = CFG.merged_tree_gate;
+  if (existsSync(join(absWtPath, CI_MIRROR_SCRIPT))) return CI_MIRROR_CMD;
+  return typeof configured === 'string' && configured.trim() ? configured.trim().split(/\s+/) : null;
+}
 
 /** Fixed name so repeated re-verifications replace the entry instead of stacking duplicates. */
 const SELF_REVERIFY_GATE = 'ship self re-verification after base merge';
@@ -1768,38 +1879,49 @@ function dropLegacyQualityLabel(record) {
  * lines this branch's hunks show. A conflict resolution that touched this branch's hunks reports
  * `changed` and still throws.
  */
-function reverifyMergedTree(absWtPath, record, deps = {}) {
+function reverifyMergedTree(absWtPath, record, cmd, deps = {}) {
+  const command = cmd.join(' ');
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: absWtPath });
   // Both streams: the runner writes its human report — summary and notices — to stderr, so stdout
   // alone left the gate's `detail` empty.
   const runner =
     deps.runCiMirror ??
     ((wt) => {
-      const { stdout, stderr } = execCapture(CI_MIRROR_CMD, { cwd: wt, timeout: CI_MIRROR_TIMEOUT_MS });
-      return `${stdout}\n${stderr}`;
+      let out = '';
+      // runGate leaves a tree-bound receipt, so a later marker run does not repeat this command under
+      // its 120 s limit. A failure or timeout throws out of execCapture before any receipt is written.
+      runGate({
+        worktreePath: wt,
+        branch,
+        command,
+        run: () => {
+          const { stdout, stderr } = execCapture(cmd, { cwd: wt, timeout: CI_MIRROR_TIMEOUT_MS });
+          out = `${stdout}\n${stderr}`;
+          return { status: 0 };
+        },
+      });
+      return out;
     });
   const writer = deps.recordFn ?? recordQualityGate;
-  console.log(
-    `[ship-worktree] Base merge moved HEAD. Re-verifying the merged tree (${CI_MIRROR_CMD.join(' ')})...`,
-  );
+  console.log(`[ship-worktree] HEAD moved or could not be read. Re-verifying the merged tree (${command})...`);
   let output;
   try {
     output = runner(absWtPath);
   } catch (e) {
     throw new Error(
       `Pre-Ship Quality Gate re-verification failed on the merged tree.\n` +
-        `The branch's own diff is unchanged, so this is an interaction with newly landed ` +
-        `origin/${BASE_BRANCH} commits. Fix it in the worktree and retry.\n` +
+        `The branch's own diff is unchanged, so suspect newly landed origin/${BASE_BRANCH} commits ` +
+        `first. Fix it in the worktree and retry.\n` +
         `${tailLines(`${e.stdout || ''}\n${e.stderr || e.message}`)}`,
     );
   }
-  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: absWtPath });
   const gates = (Array.isArray(record.gates) ? record.gates : []).filter(
     (g) => g?.name !== SELF_REVERIFY_GATE,
   );
   gates.push({
     name: SELF_REVERIFY_GATE,
     status: 'pass',
-    command: CI_MIRROR_CMD.join(' '),
+    command,
     detail: tailLines(output, 6),
   });
   const { rewritten, notice: legacyNotice } = dropLegacyQualityLabel(record);
@@ -1813,7 +1935,7 @@ function reverifyMergedTree(absWtPath, record, deps = {}) {
     // is the same silent-repair habit this gate exists to prevent.
     const unknownKey = (res.errors || []).some((e) => /unknown key/i.test(String(e)));
     throw new Error(
-      `Merged tree PASSED re-verification (${CI_MIRROR_CMD.join(' ')}), but the PROOF could not be ` +
+      `Merged tree PASSED re-verification (${command}), but the PROOF could not be ` +
         `written back: ${(res.errors || []).join('; ')}\n` +
         (unknownKey
           ? `This is pre-existing schema drift on the stored record, not a failure of the change ` +
@@ -1901,7 +2023,7 @@ export function assertApprovalFreshAfterBaseMerge(absWtPath, force, diffIdFn = r
  * it fails, for the reason `BASE_MERGE_STALE_REASON` gives. A merge that lands moves HEAD, so
  * `mergeBaseAndRecheck` re-checks the approval and the PROOF after this returns.
  */
-function mergeBaseIntoWorktree(absWtPath, warnings) {
+export function mergeBaseIntoWorktree(absWtPath, warnings) {
   const base = `origin/${BASE_BRANCH}`;
   const failure = (message, details) => {
     const err = new Error(message);
@@ -1935,6 +2057,8 @@ function mergeBaseIntoWorktree(absWtPath, warnings) {
       },
     );
   }
+
+  if (isAncestor(base, 'HEAD', absWtPath, git)) return;
 
   let conflictingFiles;
   try {
@@ -1990,7 +2114,7 @@ function mergeBaseIntoWorktree(absWtPath, warnings) {
     `[ship-worktree] Auto-resolution complete. Running validation tool (${validateCmd})...`,
   );
   try {
-    exec(validateCmd.split(' '), { cwd: absWtPath });
+    exec(validateCmd.split(' '), { cwd: absWtPath, timeout: CI_MIRROR_TIMEOUT_MS });
   } catch (gateErr) {
     const sha = git(['rev-parse', '--short', 'HEAD'], { cwd: absWtPath });
     throw failure(
@@ -2015,7 +2139,7 @@ function mergeBaseIntoWorktree(absWtPath, warnings) {
  */
 function fetchBaseBranch(absWtPath) {
   try {
-    git(['fetch', 'origin', BASE_BRANCH], { cwd: absWtPath, timeout: 30_000, retry: 3 });
+    git(['fetch', 'origin', BASE_BRANCH], { cwd: absWtPath, ...FETCH });
   } catch (fetchErr) {
     const err = new Error(
       `Could not fetch origin/${BASE_BRANCH}, so ship stopped before merging or pushing.\n` +
@@ -2141,12 +2265,15 @@ function cmdShipWorktree(args) {
     };
     throw err;
   }
+  assertPreShipMarker(absWtPath, args['force-quality-gate'] === true);
 
   fetchBaseBranch(absWtPath);
   assertNoSecretFiles(absWtPath);
 
   const supersetWarnings = collectSupersetWarnings(absWtPath, BASE_BRANCH, {
     checkLocalBranches: CHECK_LOCAL_BRANCH_SUPERSET,
+    ignoreDisjointPaths: IGNORE_DISJOINT_SUPERSET_PATHS,
+    gitFn: git,
   });
 
   // Regression-test lock (R-CM-002 Rule 10): every recorded release and every locked test whose content
@@ -2200,6 +2327,11 @@ function cmdShipWorktree(args) {
     throw err;
   }
 
+  if (result.merged === true) {
+    const notify = notifyMergedPr({ merged: true, branch, title, body, planPath, prUrl: result.prUrl, prNumber: result.prNumber });
+    if (notify.warning) supersetWarnings.push(notify.warning);
+  }
+
   supersetWarnings.push(
     ...recordShipQualityAndDetectStreak({
       pr: result.prNumber ?? null,
@@ -2208,7 +2340,6 @@ function cmdShipWorktree(args) {
       result,
     }),
   );
-  supersetWarnings.push(...syncApprovalTrust());
 
   let cleanedUp = false;
   let cleanupResult = null;
@@ -2226,8 +2357,10 @@ function cmdShipWorktree(args) {
     }
   }
 
+  supersetWarnings.push(...syncApprovalTrustAfterShip({ result }));
+
   if (result.merged) {
-    unlinkShipReviewMarker(wtPath);
+    unlinkShipReviewMarker(absWtPath);
     // The branch's acceptance contract is spent once merged; fail-open like the marker unlink.
     try { removeBranchTaskContract(PROJECT_DIR, branch); } catch { /* fail-open */ }
   }
@@ -2465,8 +2598,9 @@ function clearWorktreeFromContext(wtPath, warnings) {
  * Returns the failing response (fail-loud, R-CM-010) or null once synced.
  */
 function syncMainAfterCleanup(worktreeCleaned, warnings) {
+  // Ship shows the `warnings` of a cleanup but not its `error`, so the reason goes into both.
   const fail = (error, hint, syncStatus) => ({
-    ok: false, error, hint, sync_status: syncStatus, worktree_cleaned: worktreeCleaned, warnings,
+    ok: false, error, hint, sync_status: syncStatus, worktree_cleaned: worktreeCleaned, warnings: [...warnings, error],
   });
   // No remote: the local base is already the authority, so there is nothing to sync from. Failing
   // here reported a finished cleanup as `fetch_failed`.
@@ -2476,20 +2610,12 @@ function syncMainAfterCleanup(worktreeCleaned, warnings) {
       : fail('worktree could not be removed', 'See warnings for what remains.', 'no_remote');
   }
   try {
-    git(['fetch', 'origin', BASE_BRANCH], { cwd: PROJECT_DIR, timeout: 60_000, retry: 3 });
+    git(['fetch', 'origin', BASE_BRANCH], { cwd: PROJECT_DIR, ...FETCH });
   } catch (e) {
     return fail(`${BASE_BRANCH} fetch failed: ${e.message}`, 'Check remote status and sync manually.', 'fetch_failed');
   }
   const blocked = fastForwardBase({ cwd: PROJECT_DIR });
-  if (blocked?.status === 'local_changes') return fail(blocked.error, blocked.hint, 'local_changes');
-  if (blocked) {
-    return fail(
-      blocked.error,
-      `origin/${BASE_BRANCH} is not an ancestor of local ${BASE_BRANCH}. Manual rebase required.`,
-      'ff_failed',
-    );
-  }
-  return null;
+  return blocked && fail(blocked.error, blocked.hint, blocked.status);
 }
 
 /**
@@ -2508,22 +2634,46 @@ function dirtyPaths(opts) {
   ];
 }
 
+/** Without it `git checkout` and `git merge` replace an ignored file with a tracked one of that name, and say nothing. */
+const KEEP_IGNORED = '--no-overwrite-ignore';
+
+/** The commands that put a clean main checkout on an up-to-date base branch, from the state it is in now. */
+function syncCommands(read) {
+  const sync = `git merge --ff-only ${KEEP_IGNORED} origin/${BASE_BRANCH}`;
+  if (read('symbolic-ref', '--quiet', '--short', 'HEAD') === BASE_BRANCH) return sync;
+  const checkout = `git checkout ${KEEP_IGNORED}`;
+  // Git refuses to check out a branch that another worktree has checked out, even when that worktree's folder is gone.
+  const holder = parseWorktreeList(read('worktree', 'list', '--porcelain')).find((entry) => entry.branch === BASE_BRANCH);
+  if (!holder) return `${checkout} ${BASE_BRANCH} && ${sync}`;
+  if (!existsSync(holder.path)) return `${checkout} --ignore-other-worktrees ${BASE_BRANCH} && ${sync}`;
+  return `git -C ${shellQuote(holder.path)} switch --detach && ${checkout} ${BASE_BRANCH} && ${sync}`;
+}
+
 /**
  * Fast-forwards the base branch in the main checkout without touching uncommitted work.
  * Unrelated edits ride along (git keeps them through a fast-forward); refusing on any dirt left
  * main behind after every merge while the user had unrelated files open (2026-10-28). It still
- * refuses, before touching anything, when an incoming commit changes a dirty path, or when the
- * checkout is dirty on another branch (switching would carry the edits over).
- * @returns {null | {status: 'local_changes'|'ff_failed', error: string, hint?: string}}
+ * refuses, before touching anything, when an incoming commit changes a dirty path, when the
+ * checkout is dirty on another branch (switching would carry the edits over), or when it is on a
+ * detached HEAD with commits of its own (switching would leave them on no branch).
+ * @returns {null | {status: 'local_changes'|'ff_failed', error: string, hint: string}} null once the checkout
+ *   is on the base branch with every commit of origin/<base>
  */
-function fastForwardBase(opts = {}) {
+export function fastForwardBase(opts = {}) {
+  // Reads for the advice. A read that fails too must not hide why the sync stopped, so it reads as "unknown".
+  const read = (...args) => { try { return git(args, { ...opts, retry: 3 }); } catch { return ''; } };
+  const localChanges = (error, first) => ({ status: 'local_changes', error: `Cannot sync: ${error}.`,
+    hint: `${first}, then in the main checkout run ${syncCommands(read)}.` });
   const dirty = dirtyPaths(opts);
-  let current = null;
-  try { current = git(['symbolic-ref', '--quiet', '--short', 'HEAD'], opts).trim(); } catch {}
-  const hint = 'Commit or stash those changes, then run git merge --ff-only origin/' + BASE_BRANCH + '.';
-  if (dirty.length && current !== BASE_BRANCH) {
-    return { status: 'local_changes', hint,
-      error: `Cannot sync: the main checkout is on ${current ?? 'a detached HEAD'} with uncommitted changes, and switching to ${BASE_BRANCH} would carry them over.` };
+  const current = read('symbolic-ref', '--quiet', '--short', 'HEAD');
+  if (current && current !== BASE_BRANCH && dirty.length) {
+    return localChanges(`the main checkout is on ${current} with uncommitted changes, and switching to ${BASE_BRANCH} would carry them over`,
+      `Commit them on ${current}`);
+  }
+  if (!current && (dirty.length || !read('for-each-ref', '--count=1', '--contains', 'HEAD', 'refs/heads', 'refs/remotes'))) {
+    // The hooks let an agent create a branch only this way.
+    return localChanges('the main checkout is on a detached HEAD with work that is on no branch',
+      'Put it on a branch (make wt.new BR=<branch>, merge the commit there and move what is uncommitted)');
   }
   const range = ['HEAD', `origin/${BASE_BRANCH}`];
   const incoming = new Set(splitNonEmptyLines(git([...UNQUOTED, 'diff', '--name-only', '--no-renames', ...range], opts)));
@@ -2544,16 +2694,22 @@ function fastForwardBase(opts = {}) {
   if (dirty.length || occupied.length) {
     const overlap = [...new Set([...dirty.filter((path) => incoming.has(path)), ...occupied])];
     if (overlap.length) {
-      return { status: 'local_changes', hint,
-        error: `Cannot sync: incoming commits change local files that are not committed (${overlap.join(', ')}).` };
+      // Not "commit them": on the base branch that would make it diverge.
+      return localChanges(`incoming commits change local files that are not committed (${overlap.join(', ')})`, 'Set those files aside');
     }
   }
   try {
-    if (current !== BASE_BRANCH) git(['checkout', BASE_BRANCH], opts);
-    git(['merge', '--ff-only', `origin/${BASE_BRANCH}`], opts);
+    if (current !== BASE_BRANCH) git(['checkout', KEEP_IGNORED, BASE_BRANCH], opts);
+    git(['merge', '--ff-only', KEEP_IGNORED, `origin/${BASE_BRANCH}`], opts);
     return null;
   } catch (e) {
-    return { status: 'ff_failed', error: `${BASE_BRANCH} ff-only failed: ${e.message}` };
+    // The command git was stopped in says little about what it left behind, so the answer comes from the state.
+    const [ahead, behind] = read('rev-list', '--left-right', '--count', `${BASE_BRANCH}...origin/${BASE_BRANCH}`).split('\t');
+    if (behind === '0' && read('symbolic-ref', '--quiet', '--short', 'HEAD') === BASE_BRANCH) return null;
+    const hint = Number(ahead) > 0 && Number(behind) > 0
+      ? `Local ${BASE_BRANCH} has commits that origin/${BASE_BRANCH} does not. Check git log and rebase manually.`
+      : `Clear what stopped git, then in the main checkout run ${syncCommands(read)}.`;
+    return { status: 'ff_failed', error: `${BASE_BRANCH} ff-only failed: ${e.message}`, hint };
   }
 }
 
@@ -2713,7 +2869,7 @@ function cmdCleanupWorktree(args, { mergedHead = null } = {}) {
     }
   }
 
-  unlinkShipReviewMarker(wtPath);
+  unlinkShipReviewMarker(absWtPath);
   gcStaleShipReviewMarkers();
 
   let branch = null;
@@ -2755,7 +2911,7 @@ function dropGoneTrackingRef(headBranch, absWtPath) {
   let listed;
   // `git` errors carry no exit status, so "absent on the remote" is read from empty output; an
   // unreachable remote throws and keeps the ref.
-  try { listed = git(['ls-remote', 'origin', `refs/heads/${branch}`], { cwd: PROJECT_DIR }); } catch { return; }
+  try { listed = git(['ls-remote', 'origin', `refs/heads/${branch}`], { cwd: PROJECT_DIR, timeout: 30_000 }); } catch { return; }
   if (listed) return;
   try { git(['update-ref', '--no-deref', '-d', `refs/remotes/origin/${branch}`], { cwd: PROJECT_DIR }); } catch {}
 }

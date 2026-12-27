@@ -49,6 +49,7 @@ import { HookOutput } from '../lib/hook-output.mjs';
 // here until this fix).
 import { shellDashCPayloads, unwrappedCommands } from '../lib/bash-segments.mjs';
 import { stripHeredocData } from '../lib/heredoc-strip.mjs';
+import { KNOWN_BRANCH_PREFIXES } from '../lib/worktree-plan-path.mjs';
 import {
   anchoredPattern,
   GIT_GLOBAL_VALUE_OPTIONS,
@@ -137,6 +138,7 @@ const DESTRUCTIVE_PATTERNS = [
     regex: anchoredPattern('git\\s+worktree\\s+(add|remove)\\b', 'i'),
     description:
       'raw git worktree add/remove is blocked — creation: make wt.new BR=<branch> · ' +
+      'a branch a cloud session pushed: make wt.new BR=<branch> REMOTE=1 · ' +
       'removal with unmerged commits: /create-pr ship-worktree · ' +
       'removal of an already-merged or abandoned worktree: ' +
       'node .claude/scripts/create-pr/ops.mjs cleanup-worktree --worktree <path>',
@@ -145,19 +147,14 @@ const DESTRUCTIVE_PATTERNS = [
 ];
 
 const WORKTREE_SHIPPING_BRANCH_PREFIXES = [
-  'feature',
-  'fix',
-  'chore',
-  'docs',
-  'refactor',
-  'test',
+  ...KNOWN_BRANCH_PREFIXES,
   'perf',
   'ci',
   'build',
   'style',
-  'hotfix',
   'release',
 ];
+const REMOTE_BEFORE_SHIPPING_BRANCH_RE = new RegExp(`^[^/]+/(?=(?:${WORKTREE_SHIPPING_BRANCH_PREFIXES.join('|')})/)`);
 
 /**
  * Strips commit message body in `git commit -m <body>` from inspection — only the part the shell
@@ -268,7 +265,7 @@ function normalizeBranchTarget(target) {
   return target
     .replace(/^refs\/heads\//, '')
     .replace(/^refs\/remotes\/[^/]+\//, '')
-    .replace(/^[^/]+\/(?=(feature|fix|chore|docs|refactor|test|perf|ci|build|style|hotfix|release)\/)/, '');
+    .replace(REMOTE_BEFORE_SHIPPING_BRANCH_RE, '');
 }
 
 /**

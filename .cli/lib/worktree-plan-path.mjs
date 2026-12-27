@@ -11,7 +11,8 @@
  * in scaffold internal feature-pilot) is separate.
  */
 
-import { basename, join } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 
 /**
  * Converts branch name to filesystem-safe key (`/` → `__`).
@@ -25,10 +26,13 @@ export function safeBranchKey(branch) {
 // `release/*` `support/*` are intentionally excluded (R-CM-008 Rule 4: brief2dev = GitHub Flow only).
 // Updating this array requires adding regression tests in tests/unit/worktree-plan-path.test.mjs.
 // worktree-path.mjs#resolveWorktreeRoot also imports this array (shared 2-segment evaluation SSOT under R-CM-037).
-// `feat` / `claude` are not brief2dev's own names (worktree-new.mjs keeps its creation list): the hooks
-// also judge paths in other repositories a session edits, and an unlisted `<type>` read `.worktrees/feat`
-// as one worktree, so one session's lease there locked every `feat/*` worktree beneath it.
-export const KNOWN_BRANCH_PREFIXES = ['feature', 'fix', 'hotfix', 'chore', 'refactor', 'docs', 'test', 'feat', 'claude'];
+// `feat` / `claude` / `cursor` / `codex` are not brief2dev's own names (worktree-new.mjs keeps its creation
+// list): the hooks also judge paths in other repositories a session edits, and an unlisted `<type>` read
+// `.worktrees/feat` as one worktree, so one session's lease there locked every `feat/*` worktree beneath it.
+// The last three are the names cloud sessions push; `worktree-new.mjs --remote` brings those in.
+export const KNOWN_BRANCH_PREFIXES = [
+  'feature', 'fix', 'hotfix', 'chore', 'refactor', 'docs', 'test', 'feat', 'claude', 'cursor', 'codex',
+];
 
 /**
  * Reverses single-segment escape variants (`feature__foo`) to slash format (`feature/foo`).
@@ -115,6 +119,25 @@ export function planRelPath(branch) {
  */
 export function preShipMarkerPath(mainRoot, branch) {
   return join(mainRoot, '.tmp', `pre-ship-review-confirmed-${safeBranchKey(branch)}`);
+}
+
+/**
+ * The worktree a marker was made for, when it is not the one at `worktreePath`. Two worktrees can have one
+ * key (`<main>/.worktrees/a/b` and `<elsewhere>/a/b`), and only the one named in the marker was checked.
+ *
+ * @param {{worktree?: string|null}|null} marker
+ * @param {string} worktreePath
+ * @returns {string|null} null when it is this worktree, or the marker does not say
+ */
+export function otherMarkerWorktree(marker, worktreePath) {
+  if (!marker?.worktree) return null;
+  let real;
+  try {
+    real = realpathSync(worktreePath);
+  } catch {
+    real = resolve(worktreePath);
+  }
+  return marker.worktree === real ? null : marker.worktree;
 }
 
 /**

@@ -22,7 +22,7 @@ import { writeJsonAtomicSync } from './atomic-fs.mjs';
 import { defaultGit, checkShipDeckFreshness, measureShipScale } from '../../../.cli/lib/ship-scale.mjs';
 import { safeBranchKey, resolveWorktreePlanPath } from '../../../.cli/lib/worktree-plan-path.mjs';
 import { parseUncheckedPlanItems } from '../../../.cli/lib/worktree-plan-status.mjs';
-import { resolveShipBaseBranch } from '../../../.cli/lib/ship-base-branch.mjs';
+import { resolveCardPrefix, resolveShipBaseBranch } from '../../../.cli/lib/ship-base-branch.mjs';
 import {
   COUNTED_SCALES,
   assessTrunk,
@@ -37,13 +37,14 @@ import {
 } from '../../../.cli/lib/ship-quality-ledger.mjs';
 import { readQualityGateRecord, resolveHeadSha } from './worktree-quality-gate.mjs';
 import { resolveAcceptanceContract } from './task-passport.mjs';
-import { APPROVAL_CHOICES, normalizeApproval } from '../../../.cli/lib/approval-vocabulary.mjs';
+import { APPROVAL_CHOICES, cardOfBranch, normalizeApproval } from '../../../.cli/lib/approval-vocabulary.mjs';
 import { loadReviewPanelConfig } from '../../../.cli/lib/worktree-ship-report.mjs';
 import { checkLabelEvidence } from '../../../.cli/lib/quality-gate-labels.mjs';
 import { loadApprovalPolicy } from './approval-policy.mjs';
 import { measureDiffRisk } from './change-risk.mjs';
 import { assessAutoApproval, loadTrust } from './approval-trust.mjs';
 import { loadReachMap } from './change-reach.mjs';
+import { collectSupersetWarnings, loadCreatePrSupersetConfig } from './superset-risk.mjs';
 
 export const STEP_STATUS = {
   OK: 'ok',
@@ -236,7 +237,7 @@ function formatCrossReviewEvidence(crossReview) {
  * textconv driver shows its conversion, not the bytes, so two contents that convert alike would share
  * an id; `diff.context`, `diff.noprefix`, `diff.renames` reshape the patch. Plumbing reads none of
  * those. It still reads some settings — for example `diff.suppressBlankEmpty`, `core.bigFileThreshold`,
- * `core.quotePath`, `diff.renameLimit`, the `binary` and `-diff` attributes; they change how content is
+ * `diff.renameLimit`, the `binary` and `-diff` attributes; they change how content is
  * rendered — a changed setting re-asks the human, the conservative direction — never whether it
  * appears. The one that hides content, a submodule's `ignore = all`, is overridden by
  * `--ignore-submodules=none`. `-M` keeps a moved file a rename: without it the file is deleted and
@@ -252,7 +253,7 @@ function formatCrossReviewEvidence(crossReview) {
  *
  * Refs are tried remote-tracking first, then the local branch. `--merge-base` keeps the
  * `<base>...HEAD` comparison and refuses criss-cross history rather than pick one merge base. A
- * candidate git fails on — absent, criss-cross, or a diff past `execFileSync`'s 1 MiB buffer — falls
+ * candidate git fails on — absent, criss-cross, or a diff past `defaultGit`'s buffer — falls
  * through to the next, and the id is null only when every candidate fails. Ship's post-merge re-check
  * takes whichever candidate succeeds then; an id from a different candidate differs and re-asks the
  * human, the conservative direction.
@@ -506,7 +507,7 @@ export const PRE_SHIP_STEPS = [
           evidence: `No answer recorded — human approval required: ${auto?.why ?? 'risk tier undetermined'}`,
         };
       }
-      const decision = normalizeApproval(a.answer.value, { choices: ctx.approvalChoices });
+      const decision = normalizeApproval(a.answer.value, { choices: ctx.approvalChoices, card: branchCard(ctx) });
       if (decision === 'approve') {
         return { status: STEP_STATUS.OK, evidence: `User response: "${a.answer.value}"` };
       }
@@ -515,12 +516,25 @@ export const PRE_SHIP_STEPS = [
         evidence: `User response: "${a.answer.value}" → ${decision ?? 'uninterpretable'}`,
         remedy:
           decision === null
-            ? `Please respond with one of: ${(ctx.approvalChoices ?? APPROVAL_CHOICES).join(' / ')}`
+            ? `Please respond with one of: ${(ctx.approvalChoices ?? APPROVAL_CHOICES).join(' / ')}. ` +
+              'If the reply also said other things, ask for this decision alone; never record only part of a reply'
             : 'User requested not to proceed — ship aborted',
       };
     },
   ),
 ];
+
+/** The card this branch ships. Without git only the branch name counts, so a numbered answer may be asked again. */
+function branchCard(ctx) {
+  if (!ctx.cardPrefix) return null;
+  let subjects = [];
+  try {
+    subjects = ctx.git(['log', '--no-merges', '--format=%s', `origin/${ctx.baseBranch}..HEAD`]).split('\n');
+  } catch {
+    // The branch name is enough to go on.
+  }
+  return cardOfBranch(ctx.branch, subjects, ctx.cardPrefix);
+}
 
 const HALTING = new Set([STEP_STATUS.BLOCKED, STEP_STATUS.AWAITING]);
 
@@ -544,17 +558,21 @@ function projectCrossReview(ctx, readLedgerFn, readLandingsFn) {
 const injected = (value, resolve) => (value !== undefined ? value : resolve());
 
 /**
- * Project-configured knob the steps read: the review panel's `approval_choices`. Resolved only when
- * not injected.
+ * Project-configured knobs the steps read: the review panel's `approval_choices` and the create-pr
+ * config's `card_prefix`. Each is resolved only when not injected.
  */
-function projectSettings(projectDir, { approvalChoices } = {}) {
+function projectSettings(projectDir, { approvalChoices, cardPrefix } = {}) {
   const warnings = [];
   const choices = injected(approvalChoices, () => {
     const panel = loadReviewPanelConfig(projectDir);
     if (panel.warning) warnings.push(panel.warning);
     return panel.approvalChoices;
   });
-  return { approvalChoices: choices, settingsWarnings: warnings };
+  return {
+    approvalChoices: choices,
+    cardPrefix: injected(cardPrefix, () => resolveCardPrefix(projectDir)),
+    settingsWarnings: warnings,
+  };
 }
 
 /** Scale is advisory — an unmeasurable worktree must not fail the whole evaluation. */
@@ -594,6 +612,20 @@ export function defaultAutoApproval(ctx, { readLedgerFn = readLedger, qualityLab
     return { ...assessAutoApproval({ risk, qualityLabel: label, policy, trust }), risk };
   } catch (e) {
     return { auto: false, tier: 'T2', why: `auto-approval check failed: ${e?.message ?? e}`, demotions: [] };
+  }
+}
+
+/** Superset risk warnings from local refs only (no fetch; advisory and fail-open). */
+function collectSupersetWarningsSafely(ctx) {
+  try {
+    const { checkLocalBranches, ignoreDisjointPaths } = loadCreatePrSupersetConfig(ctx.projectDir);
+    return collectSupersetWarnings(ctx.worktreeAbs, ctx.baseBranch, {
+      checkLocalBranches,
+      ignoreDisjointPaths,
+      gitFn: (args) => ctx.git(args),
+    });
+  } catch {
+    return [];
   }
 }
 
@@ -644,6 +676,7 @@ export function evaluateSteps(opts) {
     // before it is backfilled into PROOF (one value, whichever channel carried it).
     autoApproval,
     qualityLabel,
+    supersetWarnings,
   } = withStepDefaults(opts);
 
   const ctx = buildStepContext({
@@ -665,6 +698,7 @@ export function evaluateSteps(opts) {
     reviewDiffId,
     autoApproval,
     qualityLabel,
+    supersetWarnings,
   });
 
   const steps = computeStepResults(ctx);
@@ -680,6 +714,7 @@ export function evaluateSteps(opts) {
     autoApproval: ctx.autoApproval,
     approvalChoices: ctx.approvalChoices,
     settingsWarnings: ctx.settingsWarnings,
+    supersetWarnings: ctx.supersetWarnings,
   };
 }
 
@@ -703,6 +738,7 @@ function buildStepContext({
   reviewDiffId,
   autoApproval,
   qualityLabel,
+  supersetWarnings,
 }) {
   const resolvedHead = injected(headSha, () => resolveHeadSha(worktreeAbs));
   const resolvedDiffId = injected(reviewDiffId, () => resolveReviewDiffId(worktreeAbs, baseBranch, gitFn));
@@ -734,6 +770,7 @@ function buildStepContext({
     injected(landings, () => readTrunkLandings(baseBranch, ctx.git)),
   );
   ctx.autoApproval = injected(autoApproval, () => defaultAutoApproval(ctx, { readLedgerFn, qualityLabel }));
+  ctx.supersetWarnings = injected(supersetWarnings, () => collectSupersetWarningsSafely(ctx));
   return ctx;
 }
 

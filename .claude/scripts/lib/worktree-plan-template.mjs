@@ -26,6 +26,7 @@ import {
   inferBranchFromWorktreePath,
 } from '../../../.cli/lib/worktree-plan-path.mjs';
 import { renderTemplateFromSections } from '../../../.cli/lib/section-template-renderer.mjs';
+import { PLAN_GOAL_PLACEHOLDER } from '../../../.cli/lib/worktree-plan-status.mjs';
 
 /**
  * Default 9-section PLAN.md structure used by brief2dev (JS constant — Option C, no live-path file I/O).
@@ -36,7 +37,7 @@ export const DEFAULT_PLAN_SECTIONS = [
   { heading: '# PLAN — {{branch}}', blocks: [] },
   {
     heading: '## Goal',
-    blocks: [{ type: 'static', lines: ['(Required — Single sentence describing the objective achieved in this worktree)'] }],
+    blocks: [{ type: 'static', lines: [PLAN_GOAL_PLACEHOLDER] }],
   },
   {
     heading: '## Why',
@@ -63,19 +64,20 @@ export const DEFAULT_PLAN_SECTIONS = [
   },
   {
     heading: '## Verify',
+    // No checkboxes: placeholder items nobody ticked blocked the marker on most ships.
     blocks: [
+      { type: 'checklist_group', subheading: '### Automated (Run within this turn)', items: [] },
       {
-        type: 'checklist_group',
-        subheading: '### Automated (Run within this turn)',
-        items: [
+        type: 'static',
+        lines: [
           '(Required — Commands like `npm test` / `npx vitest run <paths>`)',
           '(Required — Automated checks like lint / audit / smoke tests)',
         ],
       },
+      { type: 'checklist_group', subheading: '### Manual', items: [] },
       {
-        type: 'checklist_group',
-        subheading: '### Manual',
-        items: [
+        type: 'static',
+        lines: [
           '(Remove section or mark (dropped) if inapplicable. For UI changes, note verification steps like "Check X in browser")',
         ],
       },
