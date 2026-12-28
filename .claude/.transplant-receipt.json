@@ -8,15 +8,15 @@
       "bundle_version": "1.9",
       "source": {
         "repo": "brief2dev",
-        "commit": "02bf19f97edd817a0b18ed48b84e48f499631c36"
+        "commit": "c1c9f0a28ccbb9c04e752c03acadeba0cd360a7c"
       },
-      "transplanted_at": "2026-12-28T05:14:07.119Z",
+      "transplanted_at": "2026-12-28T08:31:44.673Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle git-worktree-isolation --target <this-project-root> --json",
       "files": [
         {
           "path": ".agents/hooks.json",
           "role": "managed",
-          "sha256": "2f824938c93db57bbfb15d9783d1ae9c9abdb63450e1fec866726c447f5fd2a2"
+          "sha256": "a12aa994ec70b882d4f878f492c8f353b356c3b7d522ef9f109f05fc128ea4d9"
         },
         {
           "path": ".claude/config/pre-ship-review-panel-sections.json",
@@ -356,7 +356,7 @@
         {
           "path": ".cli/hooks/worktree-policy-guard.mjs",
           "role": "managed",
-          "sha256": "677f88076d0ebe4e3c1fe8922f2c0eeeeabd9ddb9c3675e4a930fa372dc2e4b8"
+          "sha256": "8d0bbf2dc5ec3372c8c11970fc165659d4d66e15b635cb7045fd316686503c31"
         },
         {
           "path": ".cli/hooks/worktree-session-owner-guard.mjs",
@@ -386,7 +386,7 @@
         {
           "path": ".cli/lib/cli-adapter-utils.mjs",
           "role": "managed",
-          "sha256": "e40a2f977b1c3ce53f3f039f429fe076a8ba6ba237b91c827710c96a11bb4d21"
+          "sha256": "d9724ef4b708456f9a87ac8fa18b338ff3b33872038d269d08fa20dc04a31cb3"
         },
         {
           "path": ".cli/lib/direct-invocation.mjs",

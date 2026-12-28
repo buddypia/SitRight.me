@@ -3,21 +3,6 @@
     "enabled": true,
     "PreToolUse": [
       {
-        "matcher": "replace_file_content|write_to_file|multi_replace_file_content",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir || echo /nonexistent/nogit)\")/.cli/_cli-dispatch.mjs\" .cli/hooks/worktree-policy-guard.mjs antigravity PreToolUse worktree-policy-guard",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "node \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir || echo /nonexistent/nogit)\")/.cli/_cli-dispatch.mjs\" .cli/hooks/worktree-session-owner-guard.mjs antigravity PreToolUse worktree-session-owner-guard",
-            "timeout": 30
-          }
-        ]
-      },
-      {
         "matcher": "run_command",
         "hooks": [
           {
@@ -43,6 +28,21 @@
           {
             "type": "command",
             "command": "node \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir || echo /nonexistent/nogit)\")/.cli/_cli-dispatch.mjs\" .cli/hooks/pre-ship-review-guard.mjs antigravity PreToolUse pre-ship-review-guard",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "replace_file_content|edit_file|write_to_file|write_file|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir || echo /nonexistent/nogit)\")/.cli/_cli-dispatch.mjs\" .cli/hooks/worktree-policy-guard.mjs antigravity PreToolUse worktree-policy-guard",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir || echo /nonexistent/nogit)\")/.cli/_cli-dispatch.mjs\" .cli/hooks/worktree-session-owner-guard.mjs antigravity PreToolUse worktree-session-owner-guard",
             "timeout": 30
           }
         ]
