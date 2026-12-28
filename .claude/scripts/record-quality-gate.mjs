@@ -118,8 +118,8 @@ export function recordQualityGate(worktreePath, branch, record, execFn = undefin
  *
  * An absolute path is the worktree itself, in or outside `.worktrees/` and in whichever repository: its
  * PROOF is keyed by the branch `pre-ship-steps` infers from that path, otherwise the step check never finds
- * it. It must be a git worktree — another directory would get a PROOF without head_sha that can never go
- * stale. Anything else is a branch, a relative path included (the two are indistinguishable).
+ * it. Anything else is a branch, a relative path included (the two are indistinguishable). Either must be a
+ * git worktree — another directory would get a PROOF without head_sha that can never go stale.
  * The path is normalized as pre-ship-steps does, so `wt/.` and `x/../wt` key the same as `wt`.
  *
  * @param {string} mainRoot
@@ -128,12 +128,10 @@ export function recordQualityGate(worktreePath, branch, record, execFn = undefin
  */
 export function resolveProofTarget(mainRoot, target) {
   const branch = resolveBranch(target);
-  if (isAbsolute(target)) {
-    const worktreePath = resolve(target);
-    return existsSync(join(worktreePath, '.git')) ? { worktreePath, branch } : null;
-  }
-  const worktreePath = resolveWorktreeDir(mainRoot, branch);
-  return worktreePath ? { worktreePath, branch } : null;
+  // git allows no branch name with a part that starts with a dot; `..` would leave `.worktrees/`.
+  if (!isAbsolute(target) && /(^|\/)\./.test(branch)) return null;
+  const worktreePath = isAbsolute(target) ? resolve(target) : resolveWorktreeDir(mainRoot, branch);
+  return worktreePath && existsSync(join(worktreePath, '.git')) ? { worktreePath, branch } : null;
 }
 
 function fail(message) {

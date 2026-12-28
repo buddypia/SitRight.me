@@ -1,5 +1,5 @@
 /**
- * wt-run-guards.mjs — replay the Bash PreToolUse hooks on the command wt-run is about to run (DEBT-455).
+ * wt-run-guards.mjs — replay the Bash PreToolUse hooks on the command wt-run or run-gate is about to run (DEBT-455).
  *
  * The hooks only ever see `node .claude/scripts/wt-run.mjs <cmd>`; their anchors look for `git …` at
  * the start of a command or after a chain operator, so the wrapped command passed unchecked (measured
@@ -8,13 +8,18 @@
  * `.claude/settings.json` is the list, replayed with the payload Claude Code would have sent — a
  * hard-coded copy of that list is one that drifts the day a guard is added.
  *
- * Fail-closed: wt-run runs with no human in the loop, so a hook that cannot give a verdict (crash,
+ * Fail-closed: the wrappers run with no human in the loop, so a hook that cannot give a verdict (crash,
  * timeout, unparseable output) refuses rather than waves the command through. `ask` refuses too —
  * there is nobody to ask.
  */
 
 import { spawnSync } from 'node:child_process';
+import { lstatSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { findGitDirs } from '../../../.cli/lib/git-dirs.mjs';
 import { hookCommandLine } from '../../../.cli/lib/utils.mjs';
+
+const OWN_CHECKOUT = resolve(import.meta.dirname, '../../..');
 
 const DEFAULT_TIMEOUT_SEC = 60;
 
@@ -127,4 +132,47 @@ export function evaluateBashHooks({ command, cwd, projectDir, env, hooks, spawn 
     if (!v.allowed) return { allowed: false, hook: hookCommandLine(h), reason: v.reason };
   }
   return { allowed: true };
+}
+
+/** The Bash hooks a checkout registers; none when it has no settings file. A link to nowhere is one it cannot read. */
+function registeredIn(checkout) {
+  const settings = join(checkout, '.claude', 'settings.json');
+  return lstatSync(settings, { throwIfNoEntry: false }) ? bashHookCommands(JSON.parse(readFileSync(settings, 'utf-8'))) : [];
+}
+
+/**
+ * The main checkout's hooks, then those only this checkout registers: a branch can add a check, as the one that brings
+ * the harness in does, but not remove one that judges it.
+ */
+function registrations() {
+  const commonDir = findGitDirs(OWN_CHECKOUT)?.commonDir;
+  // Next to a repository directory of another name is no checkout of it, e.g. $HOME around a bare `~/repo.git`.
+  const main = commonDir && basename(commonDir) === '.git' ? dirname(commonDir) : OWN_CHECKOUT;
+  const mainHooks = registeredIn(main);
+  const known = new Set(mainHooks.map(hookCommandLine));
+  return [
+    { projectDir: main, hooks: mainHooks },
+    { projectDir: OWN_CHECKOUT, hooks: registeredIn(OWN_CHECKOUT).filter((h) => !known.has(hookCommandLine(h))) },
+  ];
+}
+
+/**
+ * Why the command a wrapper is about to run in `cwd` must not run, or null when every hook lets it through.
+ *
+ * @param {string} command
+ * @param {string} cwd
+ * @returns {string|null}
+ */
+export function wrappedCommandRefusal(command, cwd) {
+  let lists;
+  try {
+    lists = registrations();
+  } catch (err) {
+    return `cannot read the Bash hook registration (.claude/settings.json): ${err.message}`; // no list, no check
+  }
+  for (const { projectDir, hooks } of lists) {
+    const verdict = evaluateBashHooks({ command, cwd, projectDir, env: process.env, hooks });
+    if (!verdict.allowed) return `refused by ${verdict.hook}\n${verdict.reason}`;
+  }
+  return null;
 }

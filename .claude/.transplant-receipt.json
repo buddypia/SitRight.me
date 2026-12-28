@@ -8,9 +8,9 @@
       "bundle_version": "1.9",
       "source": {
         "repo": "brief2dev",
-        "commit": "72fa5d02c01388118a801e61ac8eaae2b0fb24f4"
+        "commit": "02bf19f97edd817a0b18ed48b84e48f499631c36"
       },
-      "transplanted_at": "2026-12-27T06:58:24.610Z",
+      "transplanted_at": "2026-12-28T05:14:07.119Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle git-worktree-isolation --target <this-project-root> --json",
       "files": [
         {
@@ -237,7 +237,7 @@
         {
           "path": ".claude/scripts/lib/wt-run-guards.mjs",
           "role": "managed",
-          "sha256": "c8a0246fcab8b667ae21080591f05a7a534b8d0e85353a68ea3bf3fe0d2d455a"
+          "sha256": "2b1b76e890bd95c143bc42aa24788d4c478b6660a858877707f495a705ac874b"
         },
         {
           "path": ".claude/scripts/mark-pre-ship-confirmed.mjs",
@@ -252,7 +252,7 @@
         {
           "path": ".claude/scripts/record-quality-gate.mjs",
           "role": "managed",
-          "sha256": "1b537e55366e2b8f8894c00dd0aac5ec66f254374e7c7b4a57a485b7903cbc47"
+          "sha256": "1cdc8f27a3a27295cafee7e95973d79cb359bd42e95671f1f0c8925aa381c0e9"
         },
         {
           "path": ".claude/scripts/regression-test-lock.mjs",
@@ -267,7 +267,7 @@
         {
           "path": ".claude/scripts/run-gate.mjs",
           "role": "managed",
-          "sha256": "95946c28679c7c0eeb0af28944b754d1be3421ca0bc27845831e05520e2eb70c"
+          "sha256": "50299080cc07f74a31b0cf7369212fa3d0a7313d9a5b9ff5c77261909f902b89"
         },
         {
           "path": ".claude/scripts/ship-deck.mjs",
@@ -297,7 +297,7 @@
         {
           "path": ".claude/scripts/wt-run.mjs",
           "role": "managed",
-          "sha256": "98baad62c30c9599429610ed9741926ba28fb30a696964d170578a0ec583ec77"
+          "sha256": "16072c503a1b11d024160b54a780e02785605bc4f360639fc82d8c98e17494e8"
         },
         {
           "path": ".claude/skills/create-pr/config.json",
