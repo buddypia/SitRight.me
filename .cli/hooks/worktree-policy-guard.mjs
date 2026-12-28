@@ -24,7 +24,7 @@
  * Reference pattern: destructive-git-guard.mjs
  */
 
-import { basename, dirname, join, relative, isAbsolute } from 'path';
+import { join, relative, isAbsolute } from 'path';
 import {
   readStdin,
   output,
@@ -33,11 +33,12 @@ import {
   safeReadJson,
   resolveProjectDir,
   withCommandCwd,
+  canonicalizePath,
 } from '../lib/utils.mjs';
 import { HookOutput } from '../lib/hook-output.mjs';
 import { extractApplyPatchFilePaths } from '../lib/apply-patch-paths.mjs';
 import { isEscapeHatch, matchesGlob, requiresWorktree } from '../lib/trunk-branch.mjs';
-import { existsSync, realpathSync } from 'fs';
+import { existsSync } from 'fs';
 import { commandText, isInside, pathArgs, walkSegments } from '../lib/bash-segments.mjs';
 import { resolveWorktreeRoot } from '../lib/worktree-path.mjs';
 
@@ -208,18 +209,7 @@ function isTrunkPath(abs, projectDir) {
  * remainder is appended. `.worktrees/x/link -> <trunk>` therefore resolves to the trunk.
  */
 export function realPath(abs) {
-  let head = abs;
-  let tail = '';
-  for (;;) {
-    try {
-      return join(realpathSync(head), tail);
-    } catch {
-      const parent = dirname(head);
-      if (parent === head) return abs;
-      tail = join(basename(head), tail);
-      head = parent;
-    }
-  }
+  return canonicalizePath(abs);
 }
 
 /** Is this segment worktree work that cannot touch the trunk checkout? (see header) */
@@ -317,10 +307,13 @@ async function runTrunkBash(data, projectDir) {
 
 
 function collectNonExemptRelPaths(filePaths, projectDir, policy) {
+  const canonRoot = canonicalizePath(projectDir);
   const nonExempt = [];
   for (const filePath of filePaths) {
-    const relPath = relative(projectDir, filePath).replace(/\\/g, '/');
-    if (relPath.startsWith('..') || isWorktreeRelPath(relPath)) continue;
+    const canonFile = canonicalizePath(filePath);
+    if (!isInside(canonFile, canonRoot)) continue;
+    const relPath = relative(canonRoot, canonFile).replace(/\\/g, '/');
+    if (isWorktreeRelPath(relPath)) continue;
     if (classifyTier(relPath, policy) === 1) continue;
     nonExempt.push(relPath);
   }
