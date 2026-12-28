@@ -11,7 +11,7 @@ import { constants } from 'node:os';
 import { resolve, join, dirname, relative, sep } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { bashHookCommands, evaluateBashHooks } from './lib/wt-run-guards.mjs';
+import { wrappedCommandRefusal } from './lib/wt-run-guards.mjs';
 import { readOwnerLease } from '../../.cli/lib/worktree-owner-lease.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -232,23 +232,10 @@ if (!active) {
 const cmdString = cmdArgs.join(' ');
 
 // The hooks only saw `wt-run.mjs <cmd>`; the wrapped command gets the same Bash guards here
-// (DEBT-455 — rationale in lib/wt-run-guards.mjs). An unreadable registration refuses: no list, no check.
-let hooks;
-try {
-  hooks = bashHookCommands(JSON.parse(readFileSync(join(REPO_ROOT, '.claude', 'settings.json'), 'utf-8')));
-} catch (err) {
-  console.error(`❌ wt-run: cannot read the Bash hook registration (.claude/settings.json): ${err.message}`);
-  process.exit(2);
-}
-const verdict = evaluateBashHooks({
-  command: cmdString,
-  cwd: targetCwd,
-  projectDir: REPO_ROOT,
-  env: process.env,
-  hooks,
-});
-if (!verdict.allowed) {
-  console.error(`❌ wt-run: refused by ${verdict.hook}\n${verdict.reason}`);
+// (DEBT-455 — rationale in lib/wt-run-guards.mjs).
+const refusal = wrappedCommandRefusal(cmdString, targetCwd);
+if (refusal) {
+  console.error(`❌ wt-run: ${refusal}`);
   process.exit(2);
 }
 

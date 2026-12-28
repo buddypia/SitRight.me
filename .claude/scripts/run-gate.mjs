@@ -17,14 +17,19 @@
  * One argument after `--` is the command string as is; several are the words of one command, and a word
  * the shell would split or expand is quoted again. So give a command with `&&` or a glob as one argument.
  *
+ * The command first passes the Bash PreToolUse hooks, which saw only `run-gate.mjs … -- <command>`
+ * (lib/wt-run-guards.mjs).
+ *
  * Exit code: the command's own exit code (1 when it could not be started). A receipt is written for any
  * exit code, but only exit 0 is ever reused. No receipt is written if the tree changed during the run.
+ * 2 with no receipt also means bad arguments or a command a hook refused; stderr says which.
  */
 import { spawnSync } from 'node:child_process';
 import { isDirectInvocation } from './lib/direct-invocation.mjs';
 import { resolveMainRoot } from './mark-pre-ship-confirmed.mjs';
 import { resolveProofTarget } from './record-quality-gate.mjs';
 import { shellQuote, treeFingerprint, writeGateReceipt } from './lib/gate-receipt.mjs';
+import { wrappedCommandRefusal } from './lib/wt-run-guards.mjs';
 
 const USAGE = 'Usage: node .claude/scripts/run-gate.mjs <branch | worktree-path> -- <command...>\n';
 
@@ -64,6 +69,11 @@ function main(argv) {
   }
   const words = args.slice(sep + 1);
   const command = words.length === 1 ? words[0] : words.map(shellQuote).join(' ');
+  const refusal = wrappedCommandRefusal(command, resolved.worktreePath);
+  if (refusal) {
+    process.stderr.write('[run-gate] ' + refusal + '\n');
+    process.exit(2);
+  }
   const { exitCode, receipt, receiptSkipped } = runGate({ ...resolved, command });
   if (receipt) {
     process.stderr.write(
