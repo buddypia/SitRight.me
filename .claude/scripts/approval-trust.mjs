@@ -5,11 +5,13 @@
  *
  * Usage:
  *   node .claude/scripts/approval-trust.mjs status  [--json]   auto/human counts, escape rate, demoted areas
- *   node .claude/scripts/approval-trust.mjs scan    [--json]   status + persist newly detected escapes
+ *   node .claude/scripts/approval-trust.mjs scan    [--json]   status + persist newly detected and rejudged escapes
  *   node .claude/scripts/approval-trust.mjs prevent --escape <id> --guard <path> --note "<what it catches>"
  *
+ *   status records no escape; like every reader it may add to the blame cache beside the store.
  *   prevent — restores a demoted area. The guard (test / hook / audit) must be on origin/<base> and
- *             changed by the fix or after it. There is no dismiss (see lib/approval-trust.mjs).
+ *             changed by the fix or after it. There is no dismiss (see lib/approval-trust.mjs); a fix
+ *             that repaired no defect is ruled so by a human in the policy's `escape.not_defect`.
  *
  * Reads the trunk's policy and ledger (main worktree), never a branch's — a branch cannot vouch for itself.
  * Exit codes: 0 ok / 1 usage or verification error.
@@ -59,6 +61,14 @@ function runPreventCommand({ args, trust, policy, baseBranch, runGit, saveFn, wr
     writeErr(`[approval-trust] unknown escape id: ${args.escape ?? '(missing --escape)'}\n`);
     return 1;
   }
+  if (trust.state.reclassified?.some((e) => e.id === escape.id)) {
+    write(`${escape.id} is ruled not a defect by the trunk policy (escape.not_defect) — nothing to do\n`);
+    return 0;
+  }
+  if (trust.state.misattributed.some((e) => e.id === escape.id)) {
+    write(`${escape.id} blames a ship that had no part in the code the fix repaired — nothing to do\n`);
+    return 0;
+  }
   if (trust.store.preventions.some((p) => p.escape_id === escape.id)) {
     write(`${escape.id} already has a prevention guard — nothing to do\n`);
     return 0;
@@ -80,7 +90,7 @@ function runPreventCommand({ args, trust, policy, baseBranch, runGit, saveFn, wr
     at: now(),
   });
   saveFn(trust.storePath, trust.store);
-  trust.state = trustState(trust.store);
+  trust.state = trustState(trust.store, policy);
   write(`Prevention registered for ${escape.id} (${args.guard} @ ${v.guard_sha.slice(0, 12)}).\n`);
   return null;
 }
@@ -91,10 +101,10 @@ function runPreventCommand({ args, trust, policy, baseBranch, runGit, saveFn, wr
 function writeTrustSummary({ args, cmd, trust, ledger, write }) {
   const counts = approvalCounts(ledger);
   if (args.json) {
-    write(`${JSON.stringify({ counts, ...trust.state, added: trust.added, persisted: cmd !== 'status' }, null, 2)}\n`);
+    write(`${JSON.stringify({ counts, ...trust.state, added: trust.added, rejudged: trust.rejudged, persisted: cmd !== 'status' }, null, 2)}\n`);
   } else {
     write(`${formatTrustStatus({ counts, state: trust.state, added: trust.added })}\n`);
-    if (cmd === 'status' && trust.added.length) write('(status does not persist — run `scan` to record them)\n');
+    if (cmd === 'status' && trust.added.length + trust.rejudged.length) write('(status does not persist — run `scan` to record them)\n');
   }
 }
 
@@ -145,7 +155,7 @@ export function main(argv, deps = {}) {
     const now = deps.now ?? (() => new Date().toISOString());
     const exitCode = runPreventCommand({ args, trust, policy, baseBranch, runGit, saveFn, write, writeErr, now });
     if (exitCode !== null) return exitCode;
-  } else if (cmd === 'scan' && trust.added.length) {
+  } else if (cmd === 'scan' && trust.added.length + trust.rejudged.length) {
     saveFn(trust.storePath, trust.store);
   }
 

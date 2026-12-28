@@ -314,7 +314,9 @@ export function withFileLockSync(path, fn, { timeoutMs = 30_000 } = {}) {
     if (!judged) continue; // released between the attempt and the read
     if (!lockOwnerAlive(judged, Date.now()) && breakStaleLock(lock)) continue;
     if (Date.now() - t0 > timeoutMs) {
-      throw new Error(`withFileLockSync: ${lock} held by another process for over ${timeoutMs}ms`);
+      const err = new Error(`withFileLockSync: ${lock} held by another process for over ${timeoutMs}ms`);
+      err.code = 'LOCK_TIMEOUT'; // a caller with a user in front of it asks them to try again
+      throw err;
     }
     sleepSync(50);
   }

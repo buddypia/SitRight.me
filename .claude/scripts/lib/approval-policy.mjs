@@ -105,8 +105,27 @@ function compileEscapeSection(esc) {
     scanDepth: Number(esc.scan_depth ?? 200),
     fixSubject: new RegExp(esc.fix_subject ?? '^(fix|revert)(\\([^)]*\\))?!?:|^Revert "', 'i'),
     ignorePaths: compile(esc.ignore_paths),
+    ignoreAddOnlyPaths: compile(esc.ignore_add_only_paths),
     guardPaths: compile(esc.guard_paths),
+    notDefect: compileNotDefect(esc.not_defect),
   };
+}
+
+/**
+ * `escape.not_defect`: fix commits a human ruled were not a defect repair (e.g. retiring a finished
+ * feature under a `fix:` subject). It lives in this policy, a trust_boundary file, so adding an entry
+ * is a T2 change only a human can approve — the AI cannot clear its own escape this way. An entry
+ * without a full 40-hex `fix_sha` or a `why` is ignored, which leaves the escape standing.
+ * @returns {Map<string, string>} fix sha → why
+ */
+function compileNotDefect(list) {
+  const out = new Map();
+  for (const e of Array.isArray(list) ? list : []) {
+    const sha = String(e?.fix_sha ?? '').toLowerCase();
+    const why = String(e?.why ?? '').trim();
+    if (/^[0-9a-f]{40}$/.test(sha) && why) out.set(sha, why);
+  }
+  return out;
 }
 
 /** Raw JSON → policy with compiled regexes. Throws on a malformed pattern (a wrong policy is worse than none). */

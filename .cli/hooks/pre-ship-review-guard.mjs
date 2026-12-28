@@ -11,6 +11,7 @@
  *
  * Behavior:
  *   - tool_name != Bash → passthrough
+ *   - a command that runs `gh pr merge` → deny, naming ship-worktree
  *   - command not matching ops.mjs ship-worktree pattern → passthrough
  *   - Fresh marker (.tmp/pre-ship-review-confirmed-<branch>) within 10 min → passthrough (allow)
  *   - Missing/stale marker → deny + instruct AI on Human Review Panel + user confirmation + marker creation
@@ -24,7 +25,7 @@
  */
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   readStdin,
   output,
@@ -60,6 +61,27 @@ const CHAIN_PATTERN = SEQUENTIAL_SEPARATOR_RE;
 
 // Strip heredoc bodies — text inside `<<EOF...EOF` is data, not invocation context.
 import { stripHeredocBodies } from '../lib/heredoc-strip.mjs';
+import { commandWords, splitShellSegments } from '../lib/bash-segments.mjs';
+
+/** gh options that take a separate value and may sit before `merge`. */
+const GH_VALUE_OPTIONS = new Set(['-R', '--repo']);
+
+/** Whether any command the shell would run is `gh pr merge` — a mention inside an argument is not. */
+export function isPlainGhMerge(command) {
+  return splitShellSegments(command).some((segment) => {
+    const [program, ...args] = commandWords(segment.raw);
+    if (program?.split('/').pop() !== 'gh') return false;
+    const positional = args.filter((a, i) => !a.startsWith('-') && !GH_VALUE_OPTIONS.has(args[i - 1]));
+    return positional[0] === 'pr' && positional[1] === 'merge';
+  });
+}
+
+const GH_MERGE_DENY_MESSAGE = [
+  '[pre-ship-review-guard] `gh pr merge` blocked: it skips the pre-ship gate and leaves no ledger row (R-CM-030).',
+  'Ship through ship-worktree instead, after the pre-ship steps and the marker:',
+  '  node .claude/scripts/pre-ship-steps.mjs next --worktree <worktree path>',
+  '  node .claude/scripts/create-pr/ops.mjs ship-worktree --worktree <worktree path> --title "<title>" --body "<body>"',
+].join('\n');
 
 export function isShipCommand(command) {
   return typeof command === 'string' && SHIP_PATTERN.test(stripHeredocBodies(command));
@@ -87,6 +109,7 @@ export function isHelpProbe(stripped) {
 import {
   safeBranchKey,
   inferBranchFromWorktreePath,
+  otherMarkerWorktree,
   preShipMarkerPath,
 } from '../lib/worktree-plan-path.mjs';
 import { loadReviewPanelConfig, renderReviewPanel } from '../lib/worktree-ship-report.mjs';
@@ -141,10 +164,9 @@ export function extractWorktreeArgInfo(command) {
   return { present: true, raw, value: unresolved ? null : resolvedValue, unresolved };
 }
 
-export function extractBranch(command) {
-  const info = extractWorktreeArgInfo(command);
-  if (!info.present || info.unresolved) return null; // no --worktree, or unresolvable (handled separately in run())
-  return inferBranchFromWorktreePath(info.value);
+/** Branch the marker and deck are keyed by, from the absolute path, as ops.mjs keys them. Null when there is none. */
+export function extractBranch(command, sessionDir) {
+  return inferBranchFromWorktreePath(extractWorktreeAbsPath(command, sessionDir));
 }
 
 // Detects whether a chain actually creates the confirmation marker — the "hooks evaluate at
@@ -190,14 +212,14 @@ export function isFresh(absPath, ttlMs) {
 
 /**
  * Resolves --worktree argument of ship command as absolute path, following same-command
- * `NAME=value` assignments the way extractBranch does. null if missing or not
+ * `NAME=value` assignments. null if missing or not
  * statically resolvable — run() denies that case before this is reached. A relative path resolves
  * against the session repo (the one the command runs from), as ops.mjs does.
  */
 export function extractWorktreeAbsPath(command, sessionDir) {
   const info = extractWorktreeArgInfo(command);
   if (!info.present || info.unresolved) return null;
-  return isAbsolute(info.value) ? info.value : join(sessionDir, info.value);
+  return resolve(sessionDir, info.value);
 }
 
 /**
@@ -207,7 +229,7 @@ export function extractWorktreeAbsPath(command, sessionDir) {
  * The deck is read from the repo that owns the worktree, where ship-deck.mjs writes it.
  */
 export function evaluateDeckGate(command, sessionDir, { gitFn = defaultGit } = {}) {
-  const branch = extractBranch(command);
+  const branch = extractBranch(command, sessionDir);
   const worktreeAbs = extractWorktreeAbsPath(command, sessionDir);
   if (!branch || !worktreeAbs) return null; // no --worktree — nothing to measure
   const scale = measureShipScale(worktreeAbs, gitFn);
@@ -245,6 +267,18 @@ export function buildDeckDenyMessage(branch, scale, deck, worktreeAbsPath) {
   ].join('\n');
 }
 
+/** Marker contents; null when the file is absent, empty (legacy) or not JSON. Throws on I/O errors. */
+function readMarker(absPath) {
+  if (!existsSync(absPath)) return null; // ENOENT — normal absence
+  const content = readFileSync(absPath, 'utf-8').trim();
+  if (!content) return null; // empty marker (legacy) — intentional deny
+  try {
+    return JSON.parse(content);
+  } catch {
+    return null; // invalid JSON — intentional deny
+  }
+}
+
 /**
  * Extracts quality_gate label from marker file. JSON parse + enum verification.
  *
@@ -256,16 +290,8 @@ export function buildDeckDenyMessage(branch, scale, deck, worktreeAbsPath) {
  * @throws I/O errors (run() turns them into a fail-closed deny)
  */
 export function readMarkerQualityLabel(absPath) {
-  if (!existsSync(absPath)) return null; // ENOENT — normal absence
-  const content = readFileSync(absPath, 'utf-8').trim();
-  if (!content) return null; // empty marker (legacy) — intentional deny
-  try {
-    const parsed = JSON.parse(content);
-    const label = parsed?.quality_gate;
-    return typeof label === 'string' && VALID_QUALITY_LABELS.has(label) ? label : null;
-  } catch {
-    return null; // invalid JSON — intentional deny
-  }
+  const label = readMarker(absPath)?.quality_gate;
+  return typeof label === 'string' && VALID_QUALITY_LABELS.has(label) ? label : null;
 }
 
 /**
@@ -308,10 +334,10 @@ function hintTargets(branch, projectDir, cwd, crossRepo) {
 }
 
 /**
- * `crossRepo` = { sessionDir, worktreeAbs } when the shipped worktree belongs to another repo. The
- * hints then name the worktree by absolute path (a branch name or `.worktrees/<b>` resolves against
- * the cwd repo and recreates the marker there) and take the helper from the session repo — a
- * transplanted target copy may predate absolute-path root resolution.
+ * `crossRepo` = { sessionDir, worktreeAbs } when the shipped worktree belongs to another repo or lies
+ * outside `.worktrees/`. The hints then name the worktree by absolute path (a branch name or
+ * `.worktrees/<b>` resolves against the cwd repo and recreates the marker there) and take the helper from
+ * the session repo — a transplanted target copy may predate absolute-path root resolution.
  */
 export function buildDenyMessage(
   branch,
@@ -420,6 +446,17 @@ export function buildDenyMessage(
   return lines.join('\n');
 }
 
+/** Short deny when the marker at `path` was made for another worktree with the same key; null when it was not. */
+function buildOtherWorktreeDenyMessage(path, worktreeAbs, helperPath) {
+  const other = worktreeAbs ? otherMarkerWorktree(readMarker(path), worktreeAbs) : null;
+  if (!other) return null;
+  return [
+    `[pre-ship-review-guard] ship call blocked: the marker was made for another worktree: ${other}`,
+    `  ${worktreeAbs} has the same key (${path}), but nobody checked it. Confirm this one, then ship again:`,
+    `  node ${helperPath} ${worktreeAbs} --quality <label>`,
+  ].join('\n');
+}
+
 /** Returns `{ command, stripped }` for a real ship invocation, else null (not Bash / not ship / --help). */
 function shipInvocationOf(data) {
   if (data?.tool_name !== 'Bash') return null;
@@ -436,6 +473,14 @@ function shipInvocationOf(data) {
  * malformed panel config did exactly that), so any error from here on denies (fail-closed).
  */
 export async function run(data) {
+  // Its own try: a command too deeply nested to split must still reach the ship check below.
+  try {
+    if (data?.tool_name === 'Bash' && isPlainGhMerge(data?.tool_input?.command)) {
+      return HookOutput.deny(GH_MERGE_DENY_MESSAGE);
+    }
+  } catch {
+    // fail-open for this check only (R-CM-006 Rule 2)
+  }
   let invocation;
   try {
     invocation = shipInvocationOf(data);
@@ -475,7 +520,7 @@ function evaluateShipInvocation(data, { command, stripped }) {
   const sessionDir = resolveProjectDir(data);
   const worktreeAbs = extractWorktreeAbsPath(command, sessionDir);
   const projectDir = (worktreeAbs && resolveMainRepoRoot(worktreeAbs)) || sessionDir;
-  const branch = extractBranch(command);
+  const branch = extractBranch(command, sessionDir);
   const safeKey = safeBranchKey(branch);
   const path = markerPath(projectDir, branch);
 
@@ -487,25 +532,16 @@ function evaluateShipInvocation(data, { command, stripped }) {
   // hook") only applies when the chain actually creates the marker — an unrelated chained
   // command never had a timing race to explain.
   const showChainHint = isChainedCommand(stripped) && commandTouchesMarker(stripped);
-  const crossRepo = projectDir === sessionDir ? null : { sessionDir, worktreeAbs };
-  if (isFresh(path, MARKER_TTL_MS)) {
-    const label = readMarkerQualityLabel(path);
-    if (label) return HookOutput.passthrough();
-    return HookOutput.deny(
-      buildDenyMessage(
-        branch,
-        safeKey,
-        projectDir,
-        data?.cwd,
-        showChainHint,
-        'quality_label_missing',
-        crossRepo,
-      ),
+  const inSessionRepo = !worktreeAbs || resolveMainRepoRoot(worktreeAbs) === sessionDir;
+  const crossRepo = inSessionRepo ? null : { sessionDir, worktreeAbs };
+  const denyPanel = (reason) =>
+    HookOutput.deny(
+      buildDenyMessage(branch, safeKey, projectDir, data?.cwd, showChainHint, reason, crossRepo),
     );
-  }
-  return HookOutput.deny(
-    buildDenyMessage(branch, safeKey, projectDir, data?.cwd, showChainHint, undefined, crossRepo),
-  );
+  if (!isFresh(path, MARKER_TTL_MS)) return denyPanel();
+  if (!readMarkerQualityLabel(path)) return denyPanel('quality_label_missing');
+  const otherDeny = buildOtherWorktreeDenyMessage(path, worktreeAbs, resolveHelperPath(sessionDir, data?.cwd));
+  return otherDeny ? HookOutput.deny(otherDeny) : HookOutput.passthrough();
 }
 
 if (!globalThis.__HOOK_ORCHESTRATOR__) {

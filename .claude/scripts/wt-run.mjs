@@ -120,7 +120,7 @@ function pickWorktree(explicitWt) {
   const session = process.env.CLAUDE_CODE_SESSION_ID;
   if (session) {
     const owned = wtPaths.filter((p) => {
-      const lease = readOwnerLease(p);
+      const lease = readOwnerLease(p, null, session);
       return lease.fresh && lease.owner === session;
     });
     if (owned.length === 1) return { raw: owned[0], source: 'owner lease of this session' };

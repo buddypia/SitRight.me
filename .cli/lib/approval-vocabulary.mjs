@@ -34,6 +34,19 @@ const KO_ENDING = '(?:해|해요|해줘|해줘요|해주세요|합니다|하세�
 const KO_PHRASE = new RegExp(`^(?:승인|진행|승인(?:하고|해서)?진행|(?:ok|오케이|머지)진행)${KO_ENDING}$`, 'u');
 
 /**
+ * The question asks about "merge and cleanup", so an answer may name them ('머지 승인' was
+ * refused once, and an agent reached for --force). With an approval word the ending is free; without one the
+ * merge verb has to be a request ('머지해줘'), so a bare '머지' or '머지합니다' is still re-asked.
+ */
+const KO_MERGE = '(?:pr)?머지(?:(?:하고)?(?:pr)?(?:클린업|정리))?';
+const KO_ASK = '(?:해|해요|해줘|해줘요|해주세요|ㄱ|ㄱㄱ)';
+const KO_MERGE_PHRASES = [
+  new RegExp(`^(?:pr)?머지(?:pr)?승인${KO_ENDING}$`, 'u'),
+  new RegExp(`^승인(?:하고|해서|${KO_ENDING})[,.。]?${KO_MERGE}${KO_ENDING}$`, 'u'),
+  new RegExp(`^(?:pr)?머지(?:하고(?:pr)?(?:클린업|정리))?${KO_ASK}$`, 'u'),
+];
+
+/**
  * Ordered approval specs. `label` is the default (English) human-facing copy. Order is meaningful —
  * it is the order the choices are offered in.
  *
@@ -47,9 +60,12 @@ export const APPROVAL_SPECS = [
     label: 'Approve and proceed',
     phrases: [
       KO_PHRASE,
+      ...KO_MERGE_PHRASES,
       /^승인(하고|해요요)$/u,
       /^진행하라고$/u,
       /^(approved?|ok(ay)?|y(es)?|lgtm)(and|,)?(proceed|goahead|shipit)$/u,
+      /^(approved?|ok(ay)?|y(es)?|lgtm)(and|[,.])?merge(it|(the)?pr)?$/u,
+      /^merge(it|thepr)$/u,
       /^approved?$/u,
       /^proceed$/u,
       /^lgtm$/u,
@@ -58,6 +74,9 @@ export const APPROVAL_SPECS = [
       /^go(ahead)?$/u,
       /^shipit$/u,
       /^承認(します|して)?(進めて(ください)?)?$/u,
+      /^承認(します|して)?[、,。.]?(prを?)?マージ(して(ください)?|お願いします)?$/u,
+      /^(pr)?マージ(を)?承認(します)?$/u,
+      /^(prを?)?マージして(ください)?$/u,
       /^進行$/u,
       /^進めて(ください)?$/u,
     ],
@@ -111,6 +130,14 @@ const NEGATION_MARKERS = [
   "don't", 'dont', 'donot', 'never', 'refuse',
 ];
 
+/**
+ * A clause that ends in "X is not needed" contains the revise stem '필요' (and '수정' in '수정은 필요 없어'),
+ * yet asks for no change ("승인. … 111은 필요없어." was refused as a revision request). Dropped
+ * before the stem match only: what is left never counts as approval, so such an answer is asked again.
+ * '필요 없는 코드 삭제해줘' goes on and may ask for a change, so it stays a revision request.
+ */
+const NOT_NEEDED = /(?:(?:수정|중단)(?:은|이|할)?)?필요(?:는|가|도)?없(?:습니다|어요|어|음|다)(?=$|[.,!?。！？])/gu;
+
 /** Trim, lowercase, collapse whitespace, drop trailing sentence punctuation (`.`, `!`, `。`, `！`). */
 function normalizeAnswer(raw) {
   return String(raw ?? '')
@@ -124,20 +151,66 @@ function normalizeAnswer(raw) {
 const squash = (text) => normalizeAnswer(text).replace(/\s+/g, '');
 
 /**
- * Normalizes a user answer to a decision code.
+ * An approval followed by one of the offered approve labels ('승인 — Approve and proceed'): the person
+ * typed their answer and then pasted the choice.
+ */
+function approvesThenNamesLabel(s, labels) {
+  return labels.map(squash).some((label) => {
+    if (!label || !s.endsWith(label)) return false;
+    const head = s.slice(0, -label.length).replace(/[—–\-:,.。(]+$/u, '');
+    return APPROVAL_SPECS[0].phrases.some((re) => re.test(head));
+  });
+}
+
+/**
+ * The one board card a branch ships: `abc-120` in its name, or else the `(ABC-120)` that closes its commit
+ * subjects. A card named elsewhere in a subject is only mentioned, so it does not count. With several cards there
+ * is none: '120 승인' could then mean a part of the branch, or a branch it is stacked on.
+ *
+ * @param {string} branch
+ * @param {string[]} subjects subjects of the commits the branch adds
+ * @param {string|null} prefix the board's key ('ABC'), see resolveCardPrefix; null → no card
+ * @returns {string|null} the card as '<prefix>-<n>'
+ */
+export function cardOfBranch(branch, subjects, prefix) {
+  if (!prefix) return null;
+  const card = new RegExp(`(?<![a-z\\d])${prefix}-(\\d+)`, 'gi');
+  const closes = new RegExp(`\\(((?:${prefix}-\\d+[,\\s]*)+)\\)\\s*$`, 'i');
+  const cards = (texts) => new Set(texts.flatMap((text) => [...text.matchAll(card)]).map((m) => Number(m[1])));
+  const inName = cards([String(branch ?? '')]);
+  const found = inName.size ? inName : cards(subjects.map((subject) => closes.exec(subject)?.[1] ?? ''));
+  return found.size === 1 ? `${prefix}-${[...found][0]}` : null;
+}
+
+/**
+ * Asked about several PRs at once, people answer with the card number first ('120 승인', 'ABC-120 승인'). One leading
+ * number is dropped when it is this branch's card. Any other number stays, so the answer is asked again; so does
+ * '#120', which names a PR.
+ */
+function withoutOwnCard(raw, card) {
+  if (!card) return raw;
+  const [prefix, number] = card.split('-');
+  const m = new RegExp(`^\\s*(?:${prefix}-)?(\\d+)번?(?:은|는)?[\\s:,.\\-—–]*`, 'iu').exec(String(raw ?? ''));
+  return m && Number(m[1]) === Number(number) ? String(raw).slice(m[0].length) : raw;
+}
+
+/**
+ * Normalizes a user answer to a decision code. A leading number of the branch's own `card` is dropped first.
  *
  * 1. The whole answer equals a label — built-in or the configured locale's (`choices`) → that decision.
  * 2. A negation marker anywhere → null.
- * 3. Revise / abort by lenient stems; exactly one of them present → it (it wins over any approval).
+ * 3. Revise / abort by lenient stems, ignoring 'not needed'; exactly one of them present → it (it wins
+ *    over any approval).
  * 4. Approve only on a full-answer match against APPROVE_PHRASES, and never with a `?` / `？`.
  * Anything else → null (re-ask).
  *
  * @param {unknown} raw
- * @param {{choices?: string[]}} [options] labels in APPROVAL_SPECS order (see resolveApprovalChoices)
+ * @param {{choices?: string[], card?: string|null}} [options] `choices`: labels in APPROVAL_SPECS order (see
+ *   resolveApprovalChoices); `card`: see cardOfBranch
  * @returns {'approve'|'revise'|'abort'|null}
  */
-export function normalizeApproval(raw, { choices = APPROVAL_CHOICES } = {}) {
-  const s = squash(raw);
+export function normalizeApproval(raw, { choices = APPROVAL_CHOICES, card = null } = {}) {
+  const s = squash(withoutOwnCard(raw, card));
   if (!s) return null;
 
   const labelHit = APPROVAL_SPECS.findIndex(
@@ -145,9 +218,11 @@ export function normalizeApproval(raw, { choices = APPROVAL_CHOICES } = {}) {
   );
   if (labelHit !== -1) return APPROVAL_SPECS[labelHit].decision;
   if (NEGATION_MARKERS.some((m) => s.includes(m))) return null;
+  if (!/[?？]/u.test(s) && approvesThenNamesLabel(s, [APPROVAL_SPECS[0].label, choices[0] ?? ''])) return 'approve';
 
+  const asked = s.replace(NOT_NEEDED, '');
   const stopping = APPROVAL_SPECS.filter(
-    (spec) => spec.stems && (spec.exact.includes(s) || spec.stems.some((stem) => s.includes(stem.toLowerCase()))),
+    (spec) => spec.stems && (spec.exact.includes(s) || spec.stems.some((stem) => asked.includes(stem.toLowerCase()))),
   );
   if (stopping.length === 1) return stopping[0].decision;
   if (stopping.length > 1) return null;

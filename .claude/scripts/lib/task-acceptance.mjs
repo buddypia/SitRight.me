@@ -107,14 +107,38 @@ function runGrep(root, target, pattern) {
   return { raw: matched, detail: matched ? `matched /${pattern}/` : `no match for /${pattern}/` };
 }
 
+/**
+ * A command killed by its timeout did not answer: it neither passed nor failed. execSync reports it as
+ * `code: 'ETIMEDOUT'` (or a kill signal with no exit status). Treating that as "failed" is wrong in both
+ * directions: it blames a healthy check, and `expect: 'fail'` would invert it into a PASS.
+ */
+export function isTimeoutError(error) {
+  if (error?.code === 'ETIMEDOUT') return true;
+  return typeof error?.status !== 'number' && (error?.signal === 'SIGTERM' || error?.killed === true);
+}
+
 function runCommand(root, target, exec, remainingMs) {
   if (remainingMs <= 0) {
-    return { raw: false, detail: `skipped: total budget ${ACCEPTANCE_TOTAL_BUDGET_MS}ms exhausted` };
+    return {
+      raw: false,
+      inconclusive: true,
+      detail: `not run: total budget ${ACCEPTANCE_TOTAL_BUDGET_MS}ms exhausted — inconclusive, not a pass or a failure`,
+    };
   }
+  const limitMs = Math.min(COMMAND_TIMEOUT_MS, remainingMs);
   try {
-    exec(target, root, Math.min(COMMAND_TIMEOUT_MS, remainingMs));
+    exec(target, root, limitMs);
     return { raw: true, detail: 'exit 0' };
   } catch (error) {
+    if (isTimeoutError(error)) {
+      return {
+        raw: false,
+        inconclusive: true,
+        detail:
+          `timed out after ${limitMs}ms — inconclusive (the command neither passed nor failed). ` +
+          'Run it without a timeout and record a receipt: node .claude/scripts/run-gate.mjs <branch> -- <command>, then retry.',
+      };
+    }
     const status = error?.status ?? error?.code ?? 'error';
     const tail = String(error?.stderr || error?.message || '').trim().split('\n').slice(-3).join(' | ');
     return { raw: false, detail: `exit ${status}${tail ? `: ${tail}` : ''}` };
@@ -161,18 +185,24 @@ export function evaluateAcceptance(
     } catch (error) {
       outcome = { raw: false, detail: `evaluator error: ${error?.message ?? error}` };
     }
-    const ok = criterion.expect === 'fail' ? !outcome.raw : outcome.raw;
+    // No answer is never inverted: `expect: 'fail'` must not turn a timeout into a pass.
+    const inconclusive = outcome.inconclusive === true;
+    const ok = inconclusive ? false : criterion.expect === 'fail' ? !outcome.raw : outcome.raw;
     return {
       index,
       kind: criterion.kind,
       target: criterion.target,
       expect: criterion.expect,
       ok,
+      status: inconclusive ? 'inconclusive' : ok ? 'pass' : 'fail',
       detail: outcome.detail,
     };
   });
   const failed = results.filter((r) => !r.ok).length;
-  return { ok: failed === 0, total: results.length, failed, results };
+  const inconclusive = results.filter((r) => r.status === 'inconclusive').length;
+  // `failed` keeps counting every unproven criterion (callers gate on failed === 0); `inconclusive` says
+  // how many of those merely did not answer.
+  return { ok: failed === 0, total: results.length, failed, inconclusive, results };
 }
 
 /**
@@ -186,7 +216,8 @@ export function formatAcceptanceReport(report) {
   return report.results
     .map((r) => {
       const expect = r.expect === 'fail' ? ' (expect fail)' : '';
-      return `  [${r.ok ? 'PASS' : 'FAIL'}] ${r.kind} ${r.target}${expect} — ${r.detail}`;
+      const tag = r.status === 'inconclusive' ? 'INCONCLUSIVE' : r.ok ? 'PASS' : 'FAIL';
+      return `  [${tag}] ${r.kind} ${r.target}${expect} — ${r.detail}`;
     })
     .join('\n');
 }

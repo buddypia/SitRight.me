@@ -422,7 +422,7 @@ export function classifyOwnership(wtPath, branch, opts = {}) {
     opts._readOwnerLease ||
     (opts._readSessionOwner
       ? (p) => ({ owner: opts._readSessionOwner(p, branch), fresh: true })
-      : (p) => readOwnerLease(p, null));
+      : (p) => readOwnerLease(p, null, opts.sessionId));
   const sessionId = opts.sessionId;
 
   // Layer 1 — cwd-confinement (deterministic)

@@ -182,6 +182,7 @@ function renderJson(command, state, base) {
         review_diff_id: state.reviewDiffId ?? null,
         scale: state.scale?.scale ?? null,
         cross_review: state.crossReview ?? null,
+        superset_warnings: state.supersetWarnings ?? [],
         next: command === 'next' ? state.next : undefined,
         steps: command === 'check' ? state.steps : undefined,
       },
@@ -224,6 +225,7 @@ export function emit(command, state, args, base, writeFn = (s) => process.stdout
 
   const advisory = formatStreakAdvisory(state.crossReview);
   if (advisory) chunks.push(`\n[Cross-Review Skip Streak Warning] ${advisory}\n`);
+  for (const w of state.supersetWarnings ?? []) chunks.push(`\n[Superset Risk Warning] ${w}\n`);
 
   writeFn(chunks.join(''));
   return state.ready ? 0 : 2;
