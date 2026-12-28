@@ -17,7 +17,7 @@
 
 ### 3. Diagnostics & Service Improvement (External Transmission)
 To maintain service stability, diagnose technical errors, and improve usability, SitRight may send non-identifiable diagnostic data:
-- **Information Sent:** Session duration, setup progress, performance and error metrics, and a random anonymous ID. IP addresses are not stored.
+- **Information Sent:** Session duration, setup progress, performance and error metrics, display language, country of access, and a random anonymous ID. IP addresses are not stored.
 - **Destination:** SitRight infrastructure on Cloudflare (Cloudflare Pages / Workers). No third-party advertising or tracking tools are used.
 - **Purpose:** Error diagnostics, stability monitoring, and product improvement.
 
@@ -43,7 +43,7 @@ For questions or feedback regarding privacy, please contact us at **contact@budd
 
 ### 3. サービス改善のための外部送信について（外部送信規律に関する表示）
 動作の安定性向上および使いやすさの改善を目的として、利用者の端末から以下の非識別情報を送信する場合があります。
-- **送信される情報:** 利用時間、セットアップの進行状況、動作性能・エラー情報、ランダムな匿名ID（IPアドレスは保存されず、カメラ映像や骨格座標も含まれません）。
+- **送信される情報:** 利用時間、セットアップの進行状況、動作性能・エラー情報、表示言語、アクセス元の国、ランダムな匿名ID（IPアドレスは保存されず、カメラ映像や骨格座標も含まれません）。
 - **送信先:** SitRight（Cloudflare Pages / Workers 上の自社環境）。第三者の広告やトラッキングツールは使用していません。
 - **利用目的:** 不具合の検知・修正、機能改善および利用状況の把握。
 
@@ -68,7 +68,7 @@ For questions or feedback regarding privacy, please contact us at **contact@budd
 
 ### 3. 서비스 개선을 위한 진단 데이터 안내 (외부 전송 안내)
 안정적인 동작과 사용성 개선을 위해 개인을 식별하지 않는 최소한의 통계 정보가 전송될 수 있습니다.
-- **전송 항목:** 이용 시간, 설정 진행 단계, 성능 및 오류 정보, 무작위 익명 ID (IP 주소는 저장되지 않으며, 카메라 영상이나 골격 좌표는 포함되지 않습니다).
+- **전송 항목:** 이용 시간, 설정 진행 단계, 성능 및 오류 정보, 화면 언어, 접속 국가, 무작위 익명 ID (IP 주소는 저장되지 않으며, 카메라 영상이나 골격 좌표는 포함되지 않습니다).
 - **전송처:** SitRight 인프라 (Cloudflare Pages / Workers). 제3자 광고나 추적 도구는 사용하지 않습니다.
 - **이용 목적:** 오류 확인 및 수정, 기능 개선, 이용 현황 파악.
 

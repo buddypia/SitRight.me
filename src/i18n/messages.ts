@@ -120,7 +120,7 @@ const ja = {
   privacyTelemetryIntro:
     '動作の安定性向上と使いやすさの改善のため、個人を特定しない統計情報を送信する場合があります。第三者の広告やトラッキングツールは使用していません。',
   privacyTelemetryItem1:
-    '送信される情報：利用時間、セットアップの進行状況、動作性能・エラー情報、ランダムな匿名ID（IPアドレスは保存されません）',
+    '送信される情報：利用時間、セットアップの進行状況、動作性能・エラー情報、表示言語、アクセス元の国、ランダムな匿名ID（IPアドレスは保存されません）',
   privacyTelemetryItem2: '送信先：SitRight（Cloudflare上の自社サーバー）',
   privacyTelemetryItem3:
     '利用目的：不具合の検知・修正、機能改善および利用状況の把握',
@@ -503,7 +503,7 @@ const en: Messages = {
   privacyTelemetryIntro:
     'To improve stability and usability, SitRight may send non-identifiable diagnostic data. No third-party advertising or tracking tools are used.',
   privacyTelemetryItem1:
-    'What is sent: session duration, setup progress, performance and error metrics, and a random anonymous ID (IP addresses are not stored).',
+    'What is sent: session duration, setup progress, performance and error metrics, display language, country of access, and a random anonymous ID (IP addresses are not stored).',
   privacyTelemetryItem2: 'Where it goes: SitRight’s own servers on Cloudflare.',
   privacyTelemetryItem3:
     'Why: to find errors, check performance, and improve the app.',
@@ -881,7 +881,7 @@ const ko: Messages = {
   privacyTelemetryIntro:
     '안정적인 동작과 사용성 개선을 위해 개인을 식별하지 않는 최소한의 통계 정보를 전송할 수 있습니다. 제3자 광고나 추적 도구는 사용하지 않습니다.',
   privacyTelemetryItem1:
-    '전송 항목: 이용 시간, 설정 진행 단계, 성능 및 오류 정보, 무작위 익명 ID (IP 주소는 저장되지 않음)',
+    '전송 항목: 이용 시간, 설정 진행 단계, 성능 및 오류 정보, 화면 언어, 접속 국가, 무작위 익명 ID (IP 주소는 저장되지 않음)',
   privacyTelemetryItem2: '전송처: SitRight 인프라 (Cloudflare)',
   privacyTelemetryItem3:
     '이용 목적: 오류 확인 및 수정, 기능 개선, 이용 현황 파악',
