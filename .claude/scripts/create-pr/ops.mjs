@@ -28,7 +28,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, constants as fsConstants, cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, realpathSync, rmSync, statSync, lstatSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -598,6 +598,63 @@ function childFailure(e) {
  *   installed
  * @returns {{ warnings: string[], count: number, items: object[] }}
  */
+function runWorkBoardPostShip(args, treeDir) {
+  const scriptPath = join(treeDir ?? PROJECT_DIR, '.claude', 'scripts', 'work-board.mjs');
+  if (!existsSync(scriptPath)) return null;
+  return execFileSync(process.execPath, [scriptPath, ...args], {
+    cwd: PROJECT_DIR,
+    encoding: 'utf-8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 20_000,
+    env: withoutInheritedRepository(),
+  });
+}
+
+function buildPostShipArgs(prNumber, { branch, body, prUrl, followupItems }) {
+  const args = ['post-ship', '--pr', String(prNumber), '--json'];
+  if (branch) args.push('--branch', branch);
+  if (prUrl) args.push('--pr-url', prUrl);
+  let tmpDir = null;
+  if (body) {
+    tmpDir = mkdtempSync(join(tmpdir(), 'wb-ship-'));
+    const bodyPath = join(tmpDir, 'pr-body.md');
+    writeFileSync(bodyPath, body, 'utf-8');
+    args.push('--body-file', bodyPath);
+  }
+  if (Array.isArray(followupItems) && followupItems.length > 0) {
+    args.push('--debt-json', JSON.stringify(followupItems));
+  }
+  return { args, tmpDir };
+}
+
+function parsePostShipOutput(stdout) {
+  const parsed = JSON.parse(String(stdout || '').trim());
+  const list = (v) => (Array.isArray(v) ? v : []);
+  return { closed: list(parsed.closed), created: list(parsed.created), warnings: list(parsed.warnings) };
+}
+
+export function syncWorkBoardAfterShip(
+  prNumber,
+  { branch = null, body = '', prUrl = null, followupItems = [], landedTree = null } = {},
+  runFn = runWorkBoardPostShip,
+) {
+  const empty = { closed: [], created: [], warnings: [] };
+  if (!Number.isInteger(prNumber) || prNumber < 1) return empty;
+  let tmpDir = null;
+  try {
+    const built = buildPostShipArgs(prNumber, { branch, body, prUrl, followupItems });
+    tmpDir = built.tmpDir;
+    const stdout = runFn(built.args, landedTree);
+    return stdout === null ? empty : parsePostShipOutput(stdout);
+  } catch (e) {
+    return { closed: [], created: [], warnings: [`work-board post-ship skipped: ${childFailure(e)}`] };
+  } finally {
+    if (tmpDir) {
+      try { rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    }
+  }
+}
+
 export function registerFollowupDebtFromPr(prNumber, source = {}, runFn = runFollowupDebtRegister) {
   const skipped = (reason) => ({ warnings: [reason], count: 0, items: [] });
   if (!Number.isInteger(prNumber) || prNumber < 1) {
@@ -1099,11 +1156,19 @@ export function createAndMergePr({
   // The worktree still holds what merged: cleanup runs after this returns.
   const followupDebt = registerFollowupDebtFromPr(prNumber, { body, prUrl, landedTree: worktreeDir });
   warnings.push(...followupDebt.warnings);
+  const workBoardSynced = syncWorkBoardAfterShip(prNumber, {
+    branch: deleteBranch || head || null,
+    body,
+    prUrl,
+    followupItems: followupDebt.items,
+    landedTree: worktreeDir,
+  });
 
   return {
     prNumber, prUrl, sha: resp.sha, mergedHead: verifiedSha, merged: true, pending: false, existing,
     changed_files, changed_files_tree, warnings,
     followup_debt_registered: { count: followupDebt.count, items: followupDebt.items },
+    work_board_synced: workBoardSynced,
   };
 }
 
@@ -1533,6 +1598,10 @@ export function composeShipResponse({
     cleanupResult,
   });
 
+  const workBoardHint = existsSync(join(projectDir, '.claude', 'scripts', 'work-board.mjs'))
+    ? 'For discovered defects/improvements/remaining work: `work-board.mjs recommend` → `add --problem "..." --push-github`, `claim` before parallel work, `sync` across environments, review on `#/tools/ops`.'
+    : null;
+
   return {
     ok: true,
     ...result,
@@ -1540,6 +1609,7 @@ export function composeShipResponse({
     cleanedUp,
     cleanup_sync_status: cr.sync_status ?? null,
     cleanup_hint,
+    ...(workBoardHint ? { work_board_hint: workBoardHint } : {}),
     post_merge_main_status: postMergeMainStatus,
     run_bundle: runBundle,
     completion_report_markdown: buildPostApprovalCompletionReport({

@@ -63,7 +63,7 @@ import { claimOwnerLease, renewOwnerLease } from '../lib/worktree-owner-lease.mj
 import { isWorktreeAbsPath, resolveMainRepoRoot, resolveWorktreeRoot } from '../lib/worktree-path.mjs';
 
 const WORKTREE_CREATE_RE = /(?:\bwt\.new\b|worktree-new\.(?:mjs|sh)|\bgit\s+worktree\s+add\b)/;
-const GIT_COMMIT_RE = /\bgit\b[^|;&]*\bcommit\b/;
+const GIT_COMMIT_RE = /\bgit\b[^|;&]*(?<![\w-])commit(?![\w-])/;
 const QUOTED_RE = /"([^"]*)"|'([^']*)'/g;
 const WORD_SEPARATOR_RE = /[\s'"`;|&()<>=]+/;
 const BRANCH_WORD_RE = new RegExp(`^(?:${KNOWN_BRANCH_PREFIXES.join('|')})/[^/]+$`);

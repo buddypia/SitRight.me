@@ -80,9 +80,9 @@ import { resolve, sep } from 'path';
 // --- Pattern constants ---
 // Anchors (matching only at command start / chain operator / immediate newline) via hook-anchors.mjs SSOT.
 // Simple word boundaries `\b` previously triggered false positives on "git commit" strings inside diagnostic code/heredocs/grep/echo.
-const GIT_COMMIT_PATTERN = anchoredPattern('git\\s+commit\\b', 'i');
+const GIT_COMMIT_PATTERN = anchoredPattern('git\\s+commit(?![\\w-])', 'i');
 // git takes any unique prefix of a long option: `--am`, `--ame`, `--amen` are all --amend (no other commit option starts with --am).
-const GIT_AMEND_PATTERN = anchoredPattern('git\\s+commit\\b.*\\B--am(?:e(?:nd?)?)?\\b', 'i');
+const GIT_AMEND_PATTERN = anchoredPattern('git\\s+commit(?![\\w-]).*\\B--am(?:e(?:nd?)?)?\\b', 'i');
 const GIT_CHECKOUT_NEWBRANCH_PATTERN = anchoredPattern('git\\s+checkout\\s+(-b|-B|--orphan)\\b');
 const GIT_SWITCH_CREATE_PATTERN = anchoredPattern(
   'git\\s+switch\\s+.*(-c|--create|-C|--force-create)\\b',
