@@ -8,9 +8,9 @@
       "bundle_version": "1.9",
       "source": {
         "repo": "brief2dev",
-        "commit": "c1c9f0a28ccbb9c04e752c03acadeba0cd360a7c"
+        "commit": "9ff9a39beb500ebca5573b91afee0ece4a3f730d"
       },
-      "transplanted_at": "2026-12-28T08:31:44.673Z",
+      "transplanted_at": "2026-12-29T10:25:45.497Z",
       "reapply_command": "node <brief2dev-checkout>/.claude/scripts/transplant-bundle.mjs --bundle git-worktree-isolation --target <this-project-root> --json",
       "files": [
         {
@@ -47,7 +47,7 @@
         {
           "path": ".claude/scripts/create-pr/ops.mjs",
           "role": "managed",
-          "sha256": "89ec132dfa0bec6e2f2925f1bd945a13ba10437df4fdc083fe7efbc09d4a7593"
+          "sha256": "a4f29e7648fc4fd3396ef887959ac116511befdd148dfbe852b45d32c02d36eb"
         },
         {
           "path": ".claude/scripts/followup-debt-tracker.mjs",
@@ -267,7 +267,7 @@
         {
           "path": ".claude/scripts/run-gate.mjs",
           "role": "managed",
-          "sha256": "50299080cc07f74a31b0cf7369212fa3d0a7313d9a5b9ff5c77261909f902b89"
+          "sha256": "b552958c6c72af2032ec5c5d48d3d441b38ce771284bf5b085818f9f5af487d4"
         },
         {
           "path": ".claude/scripts/ship-deck.mjs",
@@ -331,7 +331,7 @@
         {
           "path": ".cli/hooks/commit-guard.mjs",
           "role": "managed",
-          "sha256": "045631bfead0c6e387102e3ab761e050f29839e398b0ceae51b9594fd7f6b781"
+          "sha256": "d6932390f3542f95ae0256aa863ebd3b16bb12d0b3f183eff1c3c23c6ec1aeba"
         },
         {
           "path": ".cli/hooks/destructive-git-guard.mjs",
@@ -351,7 +351,7 @@
         {
           "path": ".cli/hooks/worktree-owner-tracker.mjs",
           "role": "managed",
-          "sha256": "67b063729ac575cea68ccd797641883a893d298e99dee7709beb8085573b8194"
+          "sha256": "1c8df072278a5a969b6c1c5341ff7164ce5cf425a05b002012aa22b974b50fa9"
         },
         {
           "path": ".cli/hooks/worktree-policy-guard.mjs",
